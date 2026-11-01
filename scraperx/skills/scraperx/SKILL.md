@@ -40,6 +40,7 @@ machine-readable output; stderr names the source that answered.
 | Bluesky: posts by words, an account's posts, a thread, a profile | `scraperx bluesky search <q> [--sort latest\|top]`, `bluesky user <handle> [--no-reposts]`, `bluesky thread <post url>`, `bluesky profile <handle>` | public AppView (search: first page only, up to 100 posts) |
 | YouTube / Vimeo transcript | `scraperx <video url>` | captions → whisper |
 | GitHub repo trust check | `scraperx github <owner/repo>` | GitHub API + mentions |
+| papers on a topic (classic pre-2010 algorithm papers too), a citation check, a paper's full text | `scraperx papers search "<q>" --before 2010 [-n 10] [--abstract]`, `scraperx papers cite "<title>"`, `scraperx papers read <doi\|arXiv id\|title>` | OpenAlex + Crossref + arXiv + Semantic Scholar (merged, most cited first); read: OpenAlex / S2 open-access PDF → pdftotext |
 
 Keys are optional: `SCRAPERX_DESEARCH_API_KEY` (Desearch X search, full posts) and `SCRAPERX_BRAVE_API_KEY` (Brave web
 search) only change the first steps of X search. Everything else needs no key.
