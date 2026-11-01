@@ -124,6 +124,10 @@ def main():
             from scraperx.gh_discover import main_gh_discover
 
             sys.exit(main_gh_discover())
+        if subcmd == "papers":
+            from scraperx.papers import main_papers
+
+            sys.exit(main_papers())
         if subcmd == "tv-resolve":
             from scraperx.tv_symbol_resolver import main_tv_resolve
 
