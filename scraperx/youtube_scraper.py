@@ -123,7 +123,7 @@ class YouTubeScraper:
         *,
         output_dir: str = DEFAULT_TRANSCRIPT_DIR,
         whisper_model: str = "base",
-        language: str = "en",
+        language: str = "auto",
         whisper_backend: str | None = None,
     ):
         self.output_dir = output_dir
@@ -217,7 +217,7 @@ class YouTubeScraper:
                 "yt-dlp",
                 "--write-auto-sub",
                 "--sub-lang",
-                self.language,
+                "all" if self.language == "auto" else self.language,
                 "--skip-download",
                 "--sub-format",
                 "vtt",
@@ -344,13 +344,14 @@ class YouTubeScraper:
                 audio_path,
                 "--model",
                 self.whisper_model,
-                "--language",
-                self.language,
                 "--output_format",
                 "txt",
                 "-o",
                 tmpdir,
             ]
+            # Only pin a language when the caller set one; "auto" lets whisper detect.
+            if self.language and self.language != "auto":
+                cmd += ["--language", self.language]
             logger.info("Transcribing with whisper CLI model=%s", self.whisper_model)
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
             if result.returncode != 0:

@@ -101,7 +101,7 @@ def transcribe_faster_whisper(
     model: str = "base",
     device: str | None = None,
     compute_type: str | None = None,
-    language: str = "en",
+    language: str = "auto",
     beam_size: int = 3,
 ) -> str:
     """Transcribe audio via faster-whisper. Caller provides model + compute config."""
@@ -129,7 +129,7 @@ def transcribe_whisper_cli(
     audio_path: str,
     *,
     model: str = "base",
-    language: str = "en",
+    language: str = "auto",
 ) -> str:
     """Transcribe audio via whisper CLI. Universal fallback."""
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -138,13 +138,14 @@ def transcribe_whisper_cli(
             audio_path,
             "--model",
             model,
-            "--language",
-            language,
             "--output_format",
             "txt",
             "--output_dir",
             tmpdir,
         ]
+        # Only pin a language when the caller set one; "auto" lets whisper detect.
+        if language and language != "auto":
+            cmd += ["--language", language]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
         if result.returncode != 0:
             raise RuntimeError(f"whisper CLI failed: {result.stderr[:300]}")
@@ -165,7 +166,7 @@ def transcribe_audio(
     audio_path: str,
     *,
     model: str = "base",
-    language: str = "en",
+    language: str = "auto",
 ) -> tuple[str, WhisperBackend]:
     """Auto-pick backend + transcribe. Returns (transcript, backend_used)."""
     backend = detect_whisper_backend()
