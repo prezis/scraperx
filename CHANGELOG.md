@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `scraperx pumpfun` looks up public Pump.fun profiles in both directions, reports conflicts and exports caller rankings as JSON or CSV.
+- `scraperx pump-posts` validates recent callout timestamps. `scraperx pump-board` parses saved or rendered public ranking tables.
+- The packaged skill covers profile matching, buyer PnL horizons and callout attribution limits.
+
+### Changed
+
+- Updated Scrapling capability checks for 0.5.4 while retaining support for earlier releases.
+
 ## [1.13.0] — 2026-10-28
 
 ### Added — X, Reddit and Telegram without logging in; the scraperx skill ships with the package

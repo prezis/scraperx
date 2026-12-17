@@ -22,6 +22,7 @@ ScraperX fetches social-media posts, transcribes videos, and verifies authentici
 
 ## What it does
 
+- **[Pump.fun profiles, rankings and callouts](#pumpfun-profiles-rankings-and-callouts)** — cross-check public wallet links, compare caller statistics and inspect a sample of timestamped posts.
 - **X / Twitter** — tweets, threads, profiles, search. Fallback chain (FxTwitter → vxTwitter → yt-dlp → oEmbed) keeps data flowing when any single endpoint breaks.
 - **YouTube transcription** — auto-captions, with fallback to `faster-whisper` (GPU) or `whisper` (CLI).
 - **Vimeo transcription** (NEW in 1.3.0) — `oembed` + player config + creator-uploaded VTT tracks, falling back to yt-dlp + whisper.
@@ -111,6 +112,7 @@ claude plugin eval . --allow-tools "Bash(scraperx *)" "Bash(python -m scraperx *
 ### CLI
 
 ```bash
+scraperx pumpfun --top 3 --window weekly        # public caller rankings
 scraperx https://x.com/user/status/123456789       # scrape a tweet
 scraperx https://x.com/user/status/123 --thread    # full thread
 scraperx @elonmusk                                 # profile
@@ -704,10 +706,103 @@ scraperx sits in a different niche than high-volume scrapers like `snscrape` or 
 
 ---
 
+## Pump.fun profiles, rankings and callouts
+
+Use a public nickname or a full Solana wallet address. King of the Pump is a
+third-party index. It receives the search term and the public names or addresses
+needed for cross-checks. These commands need no login, API key or AI service.
+Never pass a seed phrase, private key or confidential watchlist.
+
+### Find a profile
+
+```bash
+scraperx pumpfun --exact Example
+scraperx pumpfun --exact "$PUBLIC_WALLET"
+scraperx pumpfun --exact Example --expect "$PUBLIC_WALLET"
+scraperx pumpfun Exam --csv
+```
+
+`Example` is fictional. Set `PUBLIC_WALLET` to a public address before using the
+address examples. The first command looks up a nickname. The second reverses
+the lookup. The third compares the result with a known address locally.
+The last command includes similar names as separate candidates.
+
+To attribute a **query** to a profile, require all three checks.
+
+- `exact_match` is true. ASCII nickname matching ignores case. Addresses are case-sensitive.
+- `status` is `consistent`. The nickname, wallet and user ID agree in both directions.
+- `wallet` contains a full address. Keep `candidate_wallet` separate.
+
+A consistent result for a similar name belongs to that name only. A match
+records the index's claim at `checked_utc`. It cannot prove who controls a key.
+A `mismatch` means the returned wallet differs from `--expect`.
+Treat ambiguous, conflicting or missing results as unresolved.
+
+### Compare callers
+
+```bash
+scraperx pumpfun --top 5 --window daily
+scraperx pumpfun --top 10 --window weekly --csv
+scraperx pumpfun --top 10 --window monthly
+```
+
+Use 1–10 search terms or 1–10 ranked profiles per invocation. The default
+period for rankings is weekly. The CLI prints JSON by default. Exit code 0
+means all returned rows are consistent, 1 means some rows need review, and
+2 indicates invalid arguments or a failed ranking request. Inspect each row,
+including `exact_match`, even on success.
+
+| Field | Interpretation |
+|---|---|
+| `window`, `builtAt` | Ranking period and the publisher's build timestamp |
+| `calls`, `twoX`, `med` | Call count, percentage reaching at least 2× and median multiplier |
+| `tailers`, `tailCalls` | Buyer and call counts as reported by the index |
+| `tailPnl1h`, `tailPnl4h`, `tailPnl24h` | Reported buyer PnL for each horizon. Missing values stay null in JSON |
+
+Buyer PnL measures a different population from the caller's own trades.
+A call reaching 2× does not imply that a buyer sold at that price.
+ScraperX does not reconstruct trade history or execute orders.
+
+### Inspect a sample of posts
+
+```bash
+scraperx pump-posts
+```
+
+The Board supplies a limited snapshot. `observed_ms` dates the snapshot and
+`called_ms` dates each indexed callout, both in Unix milliseconds. The reader
+checks the source link, call ID, mint and freshness. A missing post can fall
+outside the sample. The feed has no stable author ID, so a nickname alone
+cannot link a post to a wallet.
+
+### Check the displayed table
+
+```bash
+# Parse a rendered table saved locally. This step works offline.
+python -m pip install scrapling
+scraperx pump-board --html board.html
+
+# Optional live read in a fresh browser context.
+python -m pip install "playwright>=1.58"
+python -m playwright install chromium
+scraperx pump-board --render monthly
+```
+
+The rendered table and ranking JSON share a publisher. Comparing them checks
+transcription. The displayed percentages are rounded and abbreviated counts
+stay under `display`. The buyer PnL cell may show a 4-hour fallback in the
+24-hour column, so the parser labels it `buyerPnlUnknownHorizon`.
+Use the JSON ranking when the exact horizon matters. Respect access denials
+and rate limits. Keep saved pages and exports outside version control.
+
 ## CLI reference
 
 ```
 scraperx [URL|@handle] [OPTIONS]
+scraperx pumpfun [--exact] NAME_OR_ADDRESS... [--expect ADDRESS] [--csv]
+scraperx pumpfun --top N [--window daily|weekly|monthly] [--csv]
+scraperx pump-posts
+scraperx pump-board (--html FILE | --render daily|weekly|monthly)
 
 Positional:
   URL|@handle         Tweet URL, profile URL, YouTube/Vimeo URL, or @handle

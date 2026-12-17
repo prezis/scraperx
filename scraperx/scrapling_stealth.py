@@ -261,7 +261,7 @@ def fetch_stealth(
         wait_ms: Extra wait AFTER network_idle, in MILLISECONDS. Default 2000.
                  Cloudflare sometimes re-injects the challenge on hydrate.
         extra_kwargs: Escape hatch for less-common StealthyFetcher options
-                      (e.g. ``proxy``, ``cookies``, ``locale``, ``cdp_url``).
+                      (e.g. ``proxy``, ``cookies``, ``locale``).
                       Merged on top of the curated defaults; caller-supplied
                       keys win.
 

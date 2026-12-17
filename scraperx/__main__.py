@@ -124,6 +124,18 @@ def main():
             from scraperx.gh_discover import main_gh_discover
 
             sys.exit(main_gh_discover())
+        if subcmd == "pumpfun":
+            from scraperx.pumpfun import main as pump_main
+
+            sys.exit(pump_main(sys.argv[2:]))
+        if subcmd == "pump-posts":
+            from scraperx.pump_posts import main as posts_main
+
+            sys.exit(posts_main(sys.argv[2:]))
+        if subcmd == "pump-board":
+            from scraperx.pump_board import main as board_main
+
+            sys.exit(board_main(sys.argv[2:]))
         if subcmd == "papers":
             from scraperx.papers import main_papers
 
@@ -442,7 +454,10 @@ def _print_reddit_post(p, comments: str | None = None) -> None:
 
 
 def _main_url():
-    parser = argparse.ArgumentParser(description="Scrape X/Twitter tweets, profiles, threads, or YouTube transcripts")
+    parser = argparse.ArgumentParser(
+        description="Scrape X/Twitter tweets, profiles, threads, or YouTube transcripts",
+        epilog="Pump.fun readers: scraperx pumpfun --help, scraperx pump-posts --help, scraperx pump-board --help",
+    )
     parser.add_argument("url", nargs="?", help="Tweet URL, profile URL, or YouTube URL")
     parser.add_argument("--json", action="store_true", help="Output raw JSON")
     parser.add_argument("--thread", action="store_true", help="Fetch full thread")

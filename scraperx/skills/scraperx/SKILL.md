@@ -1,15 +1,18 @@
 ---
 name: scraperx
-description: Read and search X/Twitter, Reddit, Bluesky and public Telegram channels without logging in (no account of yours is used, so nothing can be banned), plus web pages behind bot walls, YouTube/Vimeo transcripts and GitHub repo checks, through the scraperx CLI. Use whenever the user asks to find, search, read or monitor posts or pages — "find posts about…", "what are people saying on X / Reddit about…", "search by hashtag or phrase", "posts from @user", "replies under this tweet", "Reddit comments about…", "what does this redditor post", "read this Telegram channel", "what is Bluesky saying about…", "znajdź posty o…", "co piszą na X / Reddicie", "szukaj po hashtagu", "sprawdź na reddicie" — or pastes an x.com, reddit.com or t.me link. Routes each question to the command measured to work and its fallback, instead of claiming it cannot be done without an account.
+description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers and GitHub repositories. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
 ---
 
-# scraperx — X, Reddit, Bluesky, Telegram and the walled web, without accounts
+# ScraperX public readers
 
 **Never log in.** No route below uses an X, Reddit, Bluesky or Telegram account of the user. Public relays (FxTwitter, Nitter
 instances, redlib mirrors, the Arctic Shift archive, Bluesky's public AppView, Telegram's web preview) do the access. Do not suggest
 account-backed tools (twscrape, Telethon, cookies) unless the user asks for that risk explicitly.
 
 ## 0. Run the routed command first
+
+For Pump.fun use only public identifiers. Never submit private keys, seed phrases, credentials or
+confidential lists. If the user supplied a saved board, parse it offline with `pump-board --html`.
 
 Go straight to the command in the table below; do not start with a diagnosis. Only if that command fails because
 scraperx itself is missing (`command not found`, `ModuleNotFoundError: scraperx`), stop and give the user both the
@@ -20,13 +23,18 @@ pip install "scraperx[stealth] @ git+https://github.com/prezis/scraperx.git"
 scrapling install          # the patched Chromium for walled sites and Reddit mirrors
 ```
 
-`scraperx doctor` is for a broken install, not a first step. Add `--json` to any command below for
-machine-readable output; stderr names the source that answered.
+`scraperx doctor` is for a broken install, not a first step. Pump commands already emit JSON. For other readers, check `--help` for `--json` support.
 
 ## 1. Which command for which question
 
 | question | command | route (first → fallback) |
 |---|---|---|
+| Pump.fun profile by nickname or full wallet | `scraperx pumpfun --exact <public-name-or-address>` | King of the Pump, forward and reverse lookup |
+| Compare with a known public address | `scraperx pumpfun --exact <name> --expect <address>` | local comparison after lookup |
+| Explore similar Pump.fun names | `scraperx pumpfun <fragment>` | review each candidate separately |
+| Pump.fun callers and buyer results | `scraperx pumpfun --top 5 --window monthly` | daily, weekly (default) or monthly, top 1–10, optional `--csv` |
+| Recent Pump.fun callouts | `scraperx pump-posts` | The Board, partial snapshot only |
+| Check ranking display | `scraperx pump-board --html board.html` or `scraperx pump-board --render weekly` | Scrapling parser, live rendering additionally requires Playwright and Chromium |
 | X posts by words, `#tag`, `"phrase"`, `from:user`, `since:` | `scraperx search '#tag "phrase"' -n 20 [--time d\|w\|m\|y]` | Desearch (key) → Brave (key) → **Nitter search RSS** (no key) → DuckDuckGo |
 | an X account's posts | `scraperx x user <handle> -n 40 [--no-reposts] [--replies]` | FxTwitter v2 → Nitter user RSS |
 | replies under an X post | `scraperx x replies <post url> -n 50` | FxTwitter v2 conversation |
@@ -51,6 +59,21 @@ Python API, same routes: `scraperx.search_tweets`, `scraperx.x_timeline.get_user
 `fetch_markdown` / `fetch_stealth` for any page.
 
 ## 2. Read the answer correctly
+
+### Pump.fun
+
+- Report the source and timestamps. For profile attribution require `exact_match=true`,
+  `status=consistent` and a full `wallet`. A similar name can pass its own reverse check.
+  Never promote `candidate_wallet`, a mismatch or a conflicting record. The index cannot
+  prove wallet ownership. Preserve address case. Inspect each row, even on exit code 0.
+- For rankings give the period, call count, `twoX` percentage and median when present.
+  Distinguish buyer PnL at 1, 4 and 24 hours from the caller's trading profit. Keep missing
+  fields unknown. The rendered buyer column can mix horizons. Prefer the JSON fields.
+- In a post, `mint` identifies the token. `called_ms` dates publication and `observed_ms` dates
+  the sample. No stable author ID is available. A nickname match alone cannot prove authorship.
+- Respect refusals and rate limits. Do not switch to a browser to bypass denied API access.
+
+### Other readers
 
 - Every item carries its source (`source_method` / `tier`); quote it with the numbers.
 - **Reddit archive scores are archive-time**: an item younger than ~36 h shows 0 or 1. `score_as_of` says when a number

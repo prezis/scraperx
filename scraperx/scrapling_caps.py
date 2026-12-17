@@ -25,7 +25,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["Capability", "CAPABILITIES", "check_upstream", "render_markdown", "installed_version", "KNOWN_PUBLIC"]
+__all__ = ["CAPABILITIES", "KNOWN_PUBLIC", "Capability", "check_upstream", "installed_version", "render_markdown"]
 
 WIRED, PASSTHROUGH, PARTIAL, GAP = "wired", "passthrough", "partial", "gap"
 REMOVED, NOT_ADOPTED = "removed-upstream", "not-adopted"
@@ -65,9 +65,11 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability("proxy-rotation", "fetch", "ProxyRotator (cyclic or custom strategy) across all session types",
                PARTIAL, "scraperx.site_crawl:crawl", None,
                "crawl(proxies=[...]). One-shot fetches: extra_kwargs={'proxy': ...}. No rotation in smart_fetch."),
-    Capability("browser-kwargs", "fetch", "pierce_shadow, block_ads, blocked_domains, disable_resources, dns_over_https, cdp_url, init_script, page_setup",
+    Capability("browser-kwargs", "fetch", "pierce_shadow, block_ads, blocked_domains, disable_resources, dns_over_https, init_script, page_setup",
                PASSTHROUGH, "scraperx.scrapling_stealth:fetch_stealth", None,
                "Pass any of them in extra_kwargs={...}; caller keys win. Not individually wrapped on purpose."),
+    Capability("remote-sessions", "fetch", "RemoteSession / AsyncRemoteSession (>=0.5.1)",
+               NOT_ADOPTED, None, None, "Dedicated remote browser classes. ScraperX keeps local reads separate from existing browser sessions."),
     Capability("browser-actions", "fetch", "page_action / wait_selector: automate clicks, scrolls, waits after navigation",
                WIRED, "scraperx.scrapling_stealth:fetch_stealth", None, "page_action= and wait_selector= are first-class parameters."),
     Capability("dynamic-fetcher", "fetch", "DynamicFetcher / DynamicSession (plain Playwright), 0.4.x only",
@@ -111,14 +113,16 @@ CAPABILITIES: tuple[Capability, ...] = (
                NOT_ADOPTED, None, None, "No Scrapy in this stack."),
 )
 
-# Public classes/functions of the watched scrapling modules as of the last REVIEWED upgrade (0.5).
+# Public classes/functions of the watched scrapling modules as of the last REVIEWED upgrade (0.5.4).
 # Regenerate with `python -m scraperx.scrapling_caps --snapshot` ONLY after reading the upstream release notes.
 KNOWN_PUBLIC: dict[str, list[str]] = {
     "scrapling.fetchers": [
         "AsyncFetcher",
+        "AsyncRemoteSession",
         "AsyncStealthySession",
         "Fetcher",
         "FetcherSession",
+        "RemoteSession",
         "StealthyFetcher",
         "StealthySession"
     ],
@@ -167,7 +171,7 @@ def installed_version() -> str | None:
         from importlib.metadata import version
 
         return version("scrapling")
-    except Exception:  # noqa: BLE001 - PackageNotFoundError and friends
+    except Exception:
         return None
 
 
@@ -220,12 +224,12 @@ def check_upstream() -> dict[str, Any]:
         if cap.scraperx:
             try:
                 _resolve(cap.scraperx)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 res["scraperx_unresolved"].append(f"{cap.key}: {cap.scraperx} ({type(e).__name__})")
         if cap.upstream and cap.status != REMOVED:
             try:
                 _resolve(cap.upstream)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 # The registry was reviewed against 0.5. An OLDER scrapling legitimately lacks newer symbols
                 # (0.4.12 has no SiteToMarkdownSpider): report that, but only a >=0.5 install can "lose" one.
                 bucket = "upstream_missing" if _version_tuple(ver) >= (0, 5) else "absent_on_older_install"
@@ -234,6 +238,8 @@ def check_upstream() -> dict[str, Any]:
         for m in _WATCHED:
             now, known = _public(m), set(KNOWN_PUBLIC.get(m, []))
             res["new_public"] += [f"{m}:{n}" for n in sorted(now - known - _REMOVED_IN_05)]
+            if m == "scrapling.fetchers" and _version_tuple(ver) < (0, 5, 1):
+                known -= {"RemoteSession", "AsyncRemoteSession"}
             res["upstream_missing"] += [f"{m}:{n} (was public at review)" for n in sorted(known - now)]
     return res
 

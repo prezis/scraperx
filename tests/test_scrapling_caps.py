@@ -100,3 +100,14 @@ def test_cli_reports_clean_on_this_install():
     if caps.installed_version() is None:
         pytest.skip("scrapling not installed")
     assert caps.main([]) in (0, 1)  # prints; exit 1 only when drift exists, asserted precisely above
+
+
+@pytest.mark.parametrize("version,missing", [("0.5", False), ("0.5.0", False), ("0.5.1", True), ("0.5.4", True)])
+def test_remote_sessions_are_expected_only_after_introduction(monkeypatch, version, missing):
+    monkeypatch.setattr(caps, "installed_version", lambda: version)
+    monkeypatch.setattr(caps, "_resolve", lambda _: object())
+    remote = {"RemoteSession", "AsyncRemoteSession"}
+    monkeypatch.setattr(caps, "_public", lambda mod: set(caps.KNOWN_PUBLIC[mod]) - remote)
+    result = caps.check_upstream()
+    assert len(result["upstream_missing"]) == (2 if missing else 0)
+    assert not result["new_public"]

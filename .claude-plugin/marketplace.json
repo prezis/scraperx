@@ -1,6 +1,6 @@
 {
   "name": "scraperx",
-  "description": "scraperx: X, Reddit and Telegram without logging in, walled web pages, transcripts. One plugin: the scraperx skill.",
+  "description": "scraperx: X, Reddit and Telegram without logging in, Pump.fun profiles and rankings, web pages and transcripts. One plugin: the scraperx skill.",
   "owner": {
     "name": "prezis",
     "url": "https://github.com/prezis"
@@ -9,10 +9,10 @@
     {
       "name": "scraperx",
       "source": "./",
-      "description": "Skill that routes find/search/read requests for X, Reddit, Telegram and walled pages to the scraperx CLI (pip install the package too).",
+      "description": "Skill that routes find/search/read requests for X, Reddit, Telegram, Pump.fun and walled pages to the scraperx CLI (pip install the package too).",
       "category": "research",
       "homepage": "https://github.com/prezis/scraperx",
-      "tags": ["scraping", "twitter", "reddit", "telegram", "no-login"]
+      "tags": ["scraping", "twitter", "reddit", "telegram", "pumpfun", "no-login"]
     }
   ]
 }
