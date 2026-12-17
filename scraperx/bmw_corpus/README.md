@@ -10,8 +10,7 @@ status: live
 # scraperx · bmw_corpus
 
 The home for BMW external knowledge ingestion. Sources land normalized
-JSONL records that a downstream consumer (e.g. `downstream`'s
-`external_repair_corpus` SQL table) upserts via `UNIQUE(source, source_id)`.
+JSONL records that a consumer can upsert using the pair `(source, source_id)`.
 
 This README doubles as a **how-to-add-a-new-source recipe** — read it
 before you build the next adapter. The architecture is intentionally tiny:
@@ -46,13 +45,7 @@ output/bmw-trails/
     └── <YYYY-MM>.jsonl.processed       # byte-offset marker for ingester
 ```
 
-Downstream consumer:
-- `downstream component --watch`
-  tails the `bmw-trails/` dir, upserts into SQLite by UNIQUE(source, source_id).
-
-Daemon orchestration:
-- `downstream component start`
-  runs each scraper on its own cadence in tmux + the ingester in `--watch`.
+A consumer can follow the output directory and upsert by source and source ID. Schedule each source independently.
 
 ---
 
@@ -184,7 +177,7 @@ Validate:
 
 ### Step 5 — Wire into daemon orchestrator
 
-Edit `downstream component`:
+Add the adapter to your own scheduler. For example, a shell script can define a job like this one.
 
 ```bash
 declare -A SESSIONS=(
@@ -193,11 +186,7 @@ declare -A SESSIONS=(
 )
 ```
 
-Then restart: `bash scripts/start-bmw-corpus-daemons.sh restart`.
-
-The ingester (--watch) picks up new JSONL within 30s automatically.
-
----
+Check that the consumer sees new records after you restart the scheduler.
 
 ## Operational guarantees
 
@@ -321,19 +310,6 @@ their parts supplier). Out of scope for purely-public corpus build.
 
 ---
 
-## Where the unbuilt ideas track themselves
-
-Living backlog with progress bars (kept in user's local wiki, not in this
-repo):
-- `local documentation`
-
-Each idea above has a row with `[██░░░░░░░░] 20%` style status. Items move
-to ✅ SHIPPED when complete, to ⚰️ BURIED with a reason if abandoned.
-The goal: nothing falls through the cracks; every "we should do X" idea
-either gets done or gets explicitly retired with a paragraph explaining why.
-
----
-
 ## Translation enrichment (future)
 
 Body text is stored in source language. A separate enrichment pass
@@ -355,13 +331,3 @@ build — separate workstream.
 - `output/bmw-trails/<source>/<YYYY-MM>.jsonl` — append-only
 - `output/bmw-trails/<source>/<YYYY-MM>.jsonl.processed` — byte offset (int)
 - `/tmp/bmw-corpus/<session-name>.log` — daemon logs (truncated on restart)
-
----
-
-## Related
-
-- Project handoff: `local documentation`
-- Pattern doc: `local documentation`
-- Downstream consumer: `downstream component`
-- Daemon orchestrator: `downstream component`
-- Schema: `downstream component`

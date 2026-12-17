@@ -653,7 +653,7 @@ def _maybe_transcribe_silent_video(media_urls: list[str], n_frames: int) -> dict
     eligible video or transcription is disabled.
 
     Used by _handle_tweet to auto-fill the gap exposed on 2026-05-17 (gitlawb
-    OpenGateway demo tweet). See local documentation
+    OpenGateway demo tweet).
     """
     if n_frames <= 0 or not media_urls:
         return None

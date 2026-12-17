@@ -35,10 +35,6 @@ Lessons embedded:
 
 The output is a directory the calling agent can then `grep` / `Read` /
 `local_llm` over with confidence that nothing was silently skipped.
-
-References (saved for next-session-context):
-- IC docs incident: local incident notes
-- Pattern doc: downstream component §10
 """
 from __future__ import annotations
 

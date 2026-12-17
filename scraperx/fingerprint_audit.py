@@ -1,9 +1,6 @@
 """Fingerprint self-audit — does scraperx's stealth actually present a COHERENT
 browser fingerprint across every layer, or does it leak?
 
-Educational grounding: `local documentation
-antibot-arms-race.md` §4. The lesson that motivates this module:
-
   - **JA3 is dead** (Chrome 110+ permutes its ClientHello, so JA3 is no longer stable).
     Modern WAFs (Cloudflare, Akamai, AWS) fingerprint with **JA4 / JA4H** (header order)
     and the **HTTP/2 SETTINGS + pseudo-header order** (~99.7% browser-family accuracy).

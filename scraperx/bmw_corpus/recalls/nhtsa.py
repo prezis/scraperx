@@ -1,8 +1,6 @@
 """NHTSA (US National Highway Traffic Safety Admin) BMW recall ingester.
 
-Modern API at api.nhtsa.gov. The legacy Socrata endpoints (in
-downstream component) are stale; this
-script replaces them.
+This reader uses api.nhtsa.gov.
 
 Pipeline:
   1. vPIC GetModelsForMakeYear for BMW × 2000..2024 → unique model strings

@@ -28,3 +28,12 @@ output/
 
 # claude plugin eval output (aggregate-result.json, report.html per run)
 evals/results/
+
+# Keep local exports, credentials and handoff notes out of version control
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+/docs/next-session-*/
+/pump-exports/

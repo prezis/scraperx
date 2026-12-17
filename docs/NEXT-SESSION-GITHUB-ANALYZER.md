@@ -192,7 +192,7 @@ local_github_trending(since: str, lang: str) -> str
     - Rate-limit backoff test
 
 15. **T15 — MCP tool exposure** (0.5h)
-    - In `a local MCP server` — add `local_github_analyze` and `local_github_trending`
+    - In a local MCP server — add `local_github_analyze` and `local_github_trending`
     - Register in tools/ list
     - Bump scraperx pin in `local-ai-mcp/requirements.txt`
 

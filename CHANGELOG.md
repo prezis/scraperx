@@ -136,8 +136,7 @@ With the fetch working again, the regex published for extracting token CAs retur
 **0** on a 200 that carries 812 addresses. DexScreener's embedded payload gained a
 `$typeName` field and now orders `address` before `symbol`, so a pattern anchored on
 field ORDER cannot match. Anchor on the object and read fields BY KEY instead —
-measured on the same bytes: old 0, new 100 rows / 80 unique tokens. See
-`local documentation` §2026-09-15 for the working recipe.
+measured on the same bytes: old 0, new 100 rows / 80 unique tokens.
 
 ## [1.11.0] — 2026-08-02
 
@@ -448,7 +447,7 @@ they were bumped in `pyproject.toml` at the time but never recorded here.
 
 ### Added
 
-- **`scrapling_stealth` proven on DexScreener (2026-05-31)** — `fetch_stealth(solve_cloudflare=True)` cracks DexScreener's Cloudflare-walled trending screener (`/base?rankBy=trendingScoreH6` → `403` via Jina/curl → `200` via StealthyFetcher, 94 Base trending token CAs). Recipe in the module docstring + `local documentation`: parse the rendered HTML with regex `"baseToken":{"symbol":"..","address":"0x.."}` (the embedded JSON has `"totalSupply":undefined`, so `json.loads` fails). Install: `pip install 'scrapling[fetchers]' && scrapling install`. The `api.dexscreener.com/latest/dex/*` JSON endpoints stay keyless/un-walled; GeckoTerminal `networks/base/trending_pools` is a clean structured cross-check.
+- **`scrapling_stealth` proven on DexScreener (2026-05-31)** — `fetch_stealth(solve_cloudflare=True)` cracks DexScreener's Cloudflare-walled trending screener (`/base?rankBy=trendingScoreH6` → `403` via Jina/curl → `200` via StealthyFetcher, 94 Base trending token CAs). Recipe in the module docstring: parse the rendered HTML with regex `"baseToken":{"symbol":"..","address":"0x.."}` (the embedded JSON has `"totalSupply":undefined`, so `json.loads` fails). Install: `pip install 'scrapling[fetchers]' && scrapling install`. The `api.dexscreener.com/latest/dex/*` JSON endpoints stay keyless/un-walled; GeckoTerminal `networks/base/trending_pools` is a clean structured cross-check.
 - **`scraperx/docs_crawler.py`** — exhaustive documentation-site crawler. Born from the IC API docs incident (2026-05-03) where an LLM agent claimed "I read the docs" while having only read 5 of 82 pages. The module:
   - Discovers URLs via `sitemap.xml` (with namespace-agnostic fallback for non-conformant XML) or explicit URL list.
   - Fetches each page via curl with a Mozilla UA — Cloudflare-resistant.

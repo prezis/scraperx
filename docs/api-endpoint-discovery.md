@@ -1,7 +1,5 @@
 # API endpoint discovery when the vendor won't give you the contract
 
-> Canonical version in `local documentation`. This is the scraperx-flavored runbook — same ladder, but framed around building a new scraper/client.
-
 ## When you need this
 
 You're about to write a new scraper or API client for a vendor. You:
@@ -190,8 +188,6 @@ You found the path. You're authenticated. It still rejects you. **Don't email th
 
 If the body is plain "Forbidden" with no code, common culprits are: passing `receiverId=` / `tenantId=` query params when the token already encodes them, sending the wrong `Accept-Language` format, or using a wrong-tier API key.
 
-**Full pattern doc:** `local documentation` — covers WSO2, Apigee, Kong, AWS API Gateway, Azure APIM with vendor-specific error codes and a 4-cell probe to distinguish scope from subscription problems in 30 seconds.
-
 ### Drop-in scaffold: probe-before-email
 
 Add this to every new scraper module under `scripts/<vendor>_subscription_probe.py`:
@@ -243,11 +239,3 @@ Before opening a PR that adds a new scraper/client to scraperx:
   - [ ] Added `scripts/<vendor>_subscription_probe.py` (template above)
   - [ ] README has a "DevPortal subscription state" section with the URL + currently-subscribed API products
   - [ ] First 403 hit was probed BEFORE any vendor ticket (link the probe output in the PR description)
-
-## Related
-
-- Canonical discovery pattern: `local documentation`
-- **Two-gateway pattern (post-discovery 403/401 triage):** `local documentation`
-- Example — Inter Cars WebAPI: `local documentation`
-- IC-specific 403 flowchart: `local documentation`
-- Full incident trace: `downstream component`

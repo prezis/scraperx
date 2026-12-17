@@ -1,10 +1,9 @@
 """Common JSONL output writer for bmw_corpus modules.
 
 All scrapers (KBA, NHTSA, e90post, Reddit, etc.) write normalized records
-through this module. Schema mirrors downstream external_repair_corpus
-(alembic 012).
+through this module. See the record schema in the package README.
 
-Atomic append (open-write-close per record) so the downstream ingester
+Atomic append (open-write-close per record) so a downstream ingester
 can tail safely without partial-line race conditions.
 
 Idempotency happens DOWNSTREAM in the ingester (UNIQUE(source, source_id)
