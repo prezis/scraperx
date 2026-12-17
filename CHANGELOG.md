@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Restored locked installs with the optional `tv-resolve` extra. The distribution `tradingview-datafeed` supplies the `tvDatafeed` module.
+- Preserved explicit exchange prefixes and separated provider failures from negative lookup results. Inconclusive results return `unavailable` (exit 2) and bypass the cache.
+
 ### Added
 
 - YouTube `--language` and automatic original caption selection, with Whisper detection for ambiguous tracks (#23).

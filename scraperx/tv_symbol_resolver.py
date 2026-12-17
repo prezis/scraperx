@@ -1,15 +1,14 @@
 """tv_symbol_resolver — TradingView symbol/exchange resolution with negative caching.
 
-Replaces the manual prefix-probing dance from wojak-wojtek s22 batches 1+3+5
-(VIX9D was blocked under TVC: but resolved under CBOE:; PCC failed everywhere
-and burned 8 retry probes per cron tick before being blacklisted by hand).
+Checks one daily bar per candidate. A qualified input such as CBOE:VIX9D
+selects that exchange exclusively. No credentials are requested.
 
 Public API:
 
     from scraperx import resolve_symbol, SymbolResolution
 
     res = resolve_symbol("VIX9D")
-    if res.status == "resolved":
+    if res.ok:
         # use res.exchange — e.g. "CBOE"
         symbol_string = f"{res.exchange}:{res.symbol}"
 
@@ -21,8 +20,9 @@ CLI:
 
 Cache strategy (per (ticker,exchange) pair, in ~/.scraperx/social.db):
     status=resolved        → 7 day TTL  (symbol exists, has data)
-    status=empty_no_data   → 6 hour TTL (TV recognises it but n_bars=0)
-    status=not_found       → 24 hour TTL (TV throws / unknown symbol)
+    status=empty_no_data   → 6 hour TTL (provider returned an empty frame)
+    status=not_found       → 24 hour TTL (explicit negative only)
+    status=unavailable     → never cached (missing dependency or inconclusive probe)
 
 Asset class → exchange priority (probe order):
     futures   CME, CBOT, COMEX, NYMEX, ICE
@@ -34,34 +34,32 @@ Asset class → exchange priority (probe order):
 
 Auto-detection from ticker patterns: VIX*/SKEW/VVIX → vol, EURUSD/USDJPY → fx,
 BTCUSDT/ETHUSDT → crypto, ZN/ZB/CL/GC → futures (CME-family heuristics), else
-default to ("INDEX", "TVC", "NASDAQ", "NYSE") as a last-resort sweep.
+use the fallback exchange list.
 
-Optional dep: ``pip install scraperx[tv-resolve]`` (pulls tvDatafeed). The
-resolver is import-safe without tvDatafeed — calls just degrade to status=
-not_found with a clear error_msg when the dep is missing.
+Optional dependency: install the tv-resolve extra from the project checkout.
+The tradingview-datafeed distribution provides the tvDatafeed import.
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime as dt
-import hashlib
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass, field
-from typing import Iterable, Literal, Sequence
-
-logger = logging.getLogger(__name__)
+from collections.abc import Iterable
+from contextlib import suppress
+from dataclasses import asdict, dataclass
+from typing import Literal
 
 __all__ = [
-    "AssetClass",
     "EXCHANGE_PRIORITY",
+    "AssetClass",
     "ResolverError",
     "SymbolResolution",
     "TvDatafeedNotInstalled",
@@ -77,7 +75,7 @@ __all__ = [
 
 
 AssetClass = Literal["futures", "vol", "fx", "equity", "index", "crypto", "auto"]
-ResolveStatus = Literal["resolved", "empty_no_data", "not_found", "cache_hit"]
+ResolveStatus = Literal["resolved", "empty_no_data", "not_found", "cache_hit", "unavailable"]
 
 
 class ResolverError(Exception):
@@ -109,6 +107,8 @@ _FALLBACK_SWEEP: tuple[str, ...] = (
 TTL_RESOLVED = 7 * 24 * 3600   # 7 days — exchange membership is stable
 TTL_EMPTY = 6 * 3600           # 6 hours — exchange knows it but no data; recheck later
 TTL_NOT_FOUND = 24 * 3600      # 24 hours — exchange doesn't recognise; rare to flip
+
+_TTLS = {"resolved": TTL_RESOLVED, "empty_no_data": TTL_EMPTY, "not_found": TTL_NOT_FOUND}
 
 
 @dataclass(frozen=True)
@@ -202,6 +202,8 @@ _DB_CONN_LOCK = threading.Lock()
 
 def _open_db(db_path: str | None = None) -> sqlite3.Connection:
     path = db_path or DEFAULT_DB_PATH
+    if path != ":memory:":
+        path = os.path.abspath(path)
     cached = _DB_CONN_CACHE.get(path)
     if cached is not None:
         return cached
@@ -209,7 +211,8 @@ def _open_db(db_path: str | None = None) -> sqlite3.Connection:
         cached = _DB_CONN_CACHE.get(path)
         if cached is not None:
             return cached
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if path != ":memory:":
+            os.makedirs(os.path.dirname(path), exist_ok=True)
         conn = sqlite3.connect(path, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         try:
@@ -224,7 +227,8 @@ def _open_db(db_path: str | None = None) -> sqlite3.Connection:
 
 
 def _cache_key(ticker: str, exchange: str) -> str:
-    return f"{ticker.upper()}:{exchange.upper()}"
+    # Older entries could represent a timeout or an incorrectly qualified ticker.
+    return f"v2:{ticker.upper()}:{exchange.upper()}"
 
 
 def _cache_get(ticker: str, exchange: str, db_path: str | None = None) -> dict | None:
@@ -234,7 +238,7 @@ def _cache_get(ticker: str, exchange: str, db_path: str | None = None) -> dict |
            FROM tv_symbol_cache WHERE cache_key = ?""",
         (_cache_key(ticker, exchange),),
     ).fetchone()
-    if row is None:
+    if row is None or row["status"] not in _TTLS:
         return None
     if (time.time() - row["last_checked"]) > row["ttl_seconds"]:
         return None
@@ -275,34 +279,40 @@ def _cache_put(
 
 
 def _probe_one(ticker: str, exchange: str, *, n_bars: int = 1) -> tuple[ResolveStatus, str]:
-    """Try (ticker, exchange) on tvDatafeed. Returns (status, error_msg).
-
-    status:
-        resolved        — TV returned bars
-        empty_no_data   — TV recognised exchange:ticker but n_bars=0
-        not_found       — TV threw / unknown
-    """
+    """Check one pair without treating provider or transport failures as negatives."""
     try:
         from tvDatafeed import Interval, TvDatafeed
-    except ImportError as e:
+    except ImportError as exc:
         raise TvDatafeedNotInstalled(
-            "tvDatafeed not installed — pip install scraperx[tv-resolve]"
-        ) from e
+            'Install the optional provider from a ScraperX checkout: pip install ".[tv-resolve]"'
+        ) from exc
 
+    tv = None
     try:
-        tv = TvDatafeed()  # no login = limited but enough for index-style probes
-        df = tv.get_hist(
-            symbol=ticker.upper(),
-            exchange=exchange.upper(),
-            interval=Interval.in_daily,
-            n_bars=n_bars,
+        tv = TvDatafeed()
+        frame = tv.get_hist(
+            symbol=ticker.upper(), exchange=exchange.upper(),
+            interval=Interval.in_daily, n_bars=n_bars,
         )
-    except Exception as e:  # noqa: BLE001 — tvDatafeed raises a grab-bag of errors
-        return "not_found", f"{type(e).__name__}: {e}"
-
-    if df is None or df.empty:
-        return "empty_no_data", "tvDatafeed returned empty frame"
-    return "resolved", ""
+        # This client also returns None after a socket timeout or a parse failure.
+        if frame is None:
+            return "unavailable", "No conclusive response from the data provider"
+        if frame.empty:
+            return "empty_no_data", "No historical bars returned"
+        last = frame.iloc[-1]
+        if str(last["symbol"]).upper() != f"{exchange}:{ticker}".upper():
+            return "unavailable", "Unexpected symbol in the provider response"
+        if not math.isfinite(float(last["close"])):
+            return "unavailable", "Missing daily close"
+        return "resolved", ""
+    except Exception as exc:
+        # Provider errors may include connection details. Do not persist or echo them.
+        raise ResolverError(f"Data provider unavailable ({type(exc).__name__})") from exc
+    finally:
+        ws = getattr(tv, "ws", None)
+        if ws is not None:
+            with suppress(Exception):  # Preserve the original probe outcome.
+                ws.close()
 
 
 # ---------------------------------------------------------------------------
@@ -340,7 +350,7 @@ def resolve_symbol(
     """Resolve a TradingView ticker to its exchange via probe cascade + cache.
 
     Args:
-        ticker: Symbol to resolve, e.g. "VIX9D", "ZN", "EURUSD", "BTCUSDT".
+        ticker: Bare or exchange-qualified symbol, e.g. "VIX9D" or "CBOE:VIX9D".
         asset_class: One of the keys in EXCHANGE_PRIORITY, or "auto" to detect.
             When detection fails, a fallback sweep across the most common
             exchanges runs.
@@ -352,7 +362,8 @@ def resolve_symbol(
         _probe_fn: Network probe injection point (for tests).
 
     Returns:
-        SymbolResolution. Check ``.ok`` to see if a winning exchange was found.
+        SymbolResolution. Check ``.ok`` for a match. An unavailable result is
+        inconclusive and should be retried after checking provider availability.
 
     Notes:
         - Negative results (empty_no_data, not_found) ARE cached with shorter
@@ -361,22 +372,33 @@ def resolve_symbol(
           resolved on a NEW exchange even if a previous one was cached as
           empty_no_data.
     """
-    ticker = (ticker or "").strip()
+    ticker = (ticker or "").strip().upper()
     if not ticker:
         return SymbolResolution(
             ticker="", symbol="", exchange="", status="not_found",
             tried=(), error_msg="empty ticker",
         )
 
-    # Resolve _probe_fn at call time so monkeypatching tvr._probe_one works
-    # from the CLI test path (which can't pass _probe_fn directly).
     if _probe_fn is None:
         _probe_fn = _probe_one
 
-    # Resolve asset_class
+    # The provider ignores its exchange argument for a prefixed ticker. Split
+    # once so the requested pair, the returned label and the cache key agree.
+    prefix, separator, symbol = ticker.rpartition(":")
+    if (not symbol or (separator and not prefix) or ":" in prefix
+            or any(ch.isspace() or not ch.isprintable() for ch in ticker)):
+        return SymbolResolution(ticker, ticker, "", "not_found", (), error_msg="invalid symbol")
+    ticker = symbol
     if asset_class == "auto":
         asset_class = auto_detect_asset_class(ticker)
     cands = _build_candidates(asset_class, candidates)
+    if prefix:
+        if candidates is not None and prefix not in cands:
+            return SymbolResolution(ticker, symbol, "", "not_found", (),
+                                    error_msg="exchange prefix conflicts with candidates")
+        cands = (prefix,)
+    if any(":" in ex or any(ch.isspace() or not ch.isprintable() for ch in ex) for ex in cands):
+        return SymbolResolution(ticker, symbol, "", "not_found", (), error_msg="invalid exchange")
     if strict:
         cands = cands[:1]
 
@@ -388,55 +410,44 @@ def resolve_symbol(
 
     tried: list[str] = []
     t0 = time.monotonic()
-    last_error = ""
-
+    errors: dict[str, str] = {}
+    probed = False
     for ex in cands:
         tried.append(ex)
-
-        # Cache lookup
-        if not no_cache:
-            row = _cache_get(ticker, ex, db_path=db_path)
-            if row is not None:
-                if row["status"] == "resolved":
-                    elapsed = int((time.monotonic() - t0) * 1000)
-                    return SymbolResolution(
-                        ticker=ticker, symbol=ticker, exchange=ex,
-                        status="cache_hit", tried=tuple(tried),
-                        elapsed_ms=elapsed, was_cached=True,
-                    )
-                # negative cache: skip this exchange, move on
-                last_error = row.get("error_msg") or row["status"]
-                continue
-
-        # Probe network
-        try:
-            status, err = _probe_fn(ticker, ex)
-        except TvDatafeedNotInstalled as e:
-            elapsed = int((time.monotonic() - t0) * 1000)
-            return SymbolResolution(
-                ticker=ticker, symbol=ticker, exchange="", status="not_found",
-                tried=tuple(tried), elapsed_ms=elapsed, error_msg=str(e),
-            )
+        row = None if no_cache else _cache_get(ticker, ex, db_path=db_path)
+        if row is not None:
+            status, err = row["status"], row["error_msg"]
+        else:
+            probed = True
+            try:
+                status, err = _probe_fn(ticker, ex)
+            except ResolverError as exc:
+                errors["unavailable"] = str(exc)
+                break
+            ttl = _TTLS.get(status)
+            if not no_cache and ttl is not None:
+                _cache_put(ticker, ex, status, ttl=ttl, error_msg=err, db_path=db_path)
 
         if status == "resolved":
-            if not no_cache:
-                _cache_put(ticker, ex, "resolved", ttl=TTL_RESOLVED, db_path=db_path)
-            elapsed = int((time.monotonic() - t0) * 1000)
             return SymbolResolution(
-                ticker=ticker, symbol=ticker, exchange=ex,
-                status="resolved", tried=tuple(tried), elapsed_ms=elapsed,
+                ticker=ticker, symbol=ticker, exchange=ex, tried=tuple(tried),
+                status="cache_hit" if row is not None else "resolved",
+                elapsed_ms=int((time.monotonic() - t0) * 1000), was_cached=row is not None,
             )
+        if status not in ("unavailable", "empty_no_data", "not_found"):
+            status, err = "unavailable", "Unexpected provider status"
+        errors[status] = err or status
 
-        # Negative — cache and continue
-        if not no_cache:
-            ttl = TTL_EMPTY if status == "empty_no_data" else TTL_NOT_FOUND
-            _cache_put(ticker, ex, status, ttl=ttl, error_msg=err, db_path=db_path)
-        last_error = err
-
-    elapsed = int((time.monotonic() - t0) * 1000)
+    # A later negative cannot establish absence on a venue we could not check.
+    final: ResolveStatus = "not_found"
+    if "unavailable" in errors:
+        final = "unavailable"
+    elif "empty_no_data" in errors:
+        final = "empty_no_data"
     return SymbolResolution(
-        ticker=ticker, symbol=ticker, exchange="", status="not_found",
-        tried=tuple(tried), elapsed_ms=elapsed, error_msg=last_error,
+        ticker=ticker, symbol=ticker, exchange="", status=final, tried=tuple(tried),
+        elapsed_ms=int((time.monotonic() - t0) * 1000), was_cached=not probed,
+        error_msg=errors[final],
     )
 
 
@@ -452,7 +463,7 @@ def _format_human(res: SymbolResolution) -> str:
             f"tried={','.join(res.tried)}, {res.elapsed_ms}ms)"
         )
     return (
-        f"✗ {res.ticker} unresolved — tried={','.join(res.tried) or '(none)'}, "
+        f"✗ {res.ticker} unresolved ({res.status}) — tried={','.join(res.tried) or '(none)'}, "
         f"last_error={res.error_msg or 'n/a'}"
     )
 
@@ -463,7 +474,7 @@ def main_tv_resolve(argv: list[str] | None = None) -> int:
         description="Resolve a TradingView ticker to its exchange via probe cascade + cache.",
     )
     parser.add_argument("_cmd", nargs="?", default=None, help=argparse.SUPPRESS)
-    parser.add_argument("ticker", help="Ticker to resolve, e.g. VIX9D, ZN, EURUSD")
+    parser.add_argument("ticker", help="Ticker to resolve, e.g. VIX9D, NASDAQ:AAPL, EURUSD")
     parser.add_argument(
         "--asset-class", default="auto",
         choices=("auto", "futures", "vol", "fx", "equity", "index", "crypto"),
@@ -503,6 +514,8 @@ def main_tv_resolve(argv: list[str] | None = None) -> int:
     else:
         print(_format_human(res))
 
+    if res.status == "unavailable":
+        return 2
     return 0 if res.ok else 1
 
 

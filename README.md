@@ -62,6 +62,7 @@ pip install -e .
 | `[vision]` | `imagehash>=4.3`, `Pillow>=10.0` | Perceptual-hash avatar matching (falls back to SHA256 when absent) |
 | `[video-discovery]` | `beautifulsoup4>=4.12` | More robust HTML parsing for `discover_videos` |
 | `[whisper]` | `faster-whisper>=1.0` | GPU-accelerated transcription (4× faster than openai-whisper on CPU) |
+| `[tv-resolve]` | `tradingview-datafeed==2.1.1` | Optional TradingView exchange lookup and local cache |
 | `[twscrape]` | `twscrape>=0.12` | Optional account-backed twscrape backend |
 | `[stealth]` | `scrapling[fetchers]>=0.4.12` | Cloudflare-Turnstile / Interstitial / JS-challenge bypass via patchright Chromium + browserforge fingerprints. Adds the `scrapling_stealth` cascade leg **and** persistent sessions (`stealth_profile=`). After install, run `scrapling install` to fetch the patched Chromium binary. Keep this current — a stale browser fingerprint is itself a detection signal. |
 
@@ -505,6 +506,41 @@ hosts); pass `allow_private=True` for tests.
 missing, the leg surfaces `ScraplingNotAvailable` and the cascade records it as
 a failure rather than crashing — install with `pip install 'scraperx[stealth]'`
 followed by `scrapling install`.
+
+### TradingView symbol lookup
+
+The optional `tv-resolve` command checks which exchange can supply a daily bar
+for a ticker. A bare ticker follows the candidate list in order. A qualified
+symbol such as `NASDAQ:AAPL` checks only that pair. A match confirms that a bar
+was returned for the requested pair. It does not establish a unique listing or
+real-time market access.
+
+Use a fresh virtual environment from a checkout. The distribution is
+[`tradingview-datafeed`](https://pypi.org/project/tradingview-datafeed/2.1.1/)
+and the import is `tvDatafeed`. Avoid installing multiple distributions that
+write to this same module. The base installation has no market data dependency.
+
+```bash
+uv sync --locked --extra tv-resolve
+uv run --no-sync scraperx tv-resolve --help
+# Alternatively, in a separate pip environment
+python -m pip install ".[tv-resolve]"
+```
+
+This third-party client is unofficial. Only use it with authorization for
+the data access involved. [TradingView restricts automated data collection](https://www.tradingview.com/support/solutions/43000674726-why-is-my-account-banned-due-to-suspicious-activity/).
+The automated tests use synthetic responses and need no account or live feed.
+
+For permitted use, `scraperx tv-resolve NASDAQ:AAPL --json` reports the pair and
+attempted exchanges. `--strict` limits a bare ticker to one candidate.
+`--no-cache` skips both reading and writing the local cache.
+
+| Result | Exit | Cache |
+|---|---|---|
+| `resolved` or `cache_hit` | 0 | Seven days from the successful check |
+| `empty_no_data` | 1 | Six hours for an explicitly empty frame |
+| `not_found` | 1 | One day for an explicit negative response. Invalid inputs are never stored. |
+| `unavailable` | 2 | Never stored. Check the installation with `scraperx doctor` and retry later if the service is unavailable. |
 
 ### 7. OSINT scraping primitives (1.7.0+)
 

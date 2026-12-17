@@ -34,6 +34,7 @@ scrapling install          # the patched Chromium for walled sites and Reddit mi
 | Explore similar Pump.fun names | `scraperx pumpfun <fragment>` | review each candidate separately |
 | Pump.fun callers and buyer results | `scraperx pumpfun --top 5 --window monthly` | daily, weekly (default) or monthly, top 1–10, optional `--csv` |
 | Recent Pump.fun callouts | `scraperx pump-posts` | The Board, partial snapshot only |
+| Check a TradingView ticker and exchange when automated access is authorized | `scraperx tv-resolve NASDAQ:AAPL --json` | Optional `tv-resolve` extra. A qualified ticker fixes the exchange. Treat `unavailable` as inconclusive. |
 | Check ranking display | `scraperx pump-board --html board.html` or `scraperx pump-board --render weekly` | Scrapling parser, live rendering additionally requires Playwright and Chromium |
 | X posts by words, `#tag`, `"phrase"`, `from:user`, `since:` | `scraperx search '#tag "phrase"' -n 20 [--time d\|w\|m\|y]` | Desearch (key) → Brave (key) → **Nitter search RSS** (no key) → DuckDuckGo |
 | an X account's posts | `scraperx x user <handle> -n 40 [--no-reposts] [--replies]` | FxTwitter v2 → Nitter user RSS |

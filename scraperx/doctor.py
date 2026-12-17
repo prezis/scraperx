@@ -26,13 +26,16 @@ CROSS = "✗"
 WARN = "!"
 
 
-def _check_import(name: str) -> tuple[bool, str | None]:
+def _check_import(name: str, *, distribution: str | None = None) -> tuple[bool, str | None]:
     try:
         import_module(name)
-        try:
-            return True, version(name.replace("_", "-"))
-        except PackageNotFoundError:
-            return True, None
+        for dist in (distribution, name.replace("_", "-")):
+            if dist:
+                try:
+                    return True, version(dist)
+                except PackageNotFoundError:
+                    continue
+        return True, None
     except ImportError:
         return False, None
 
@@ -108,6 +111,7 @@ def run_doctor(as_json: bool = False) -> int:
         "faster_whisper": _check_import("faster_whisper"),
         "bs4": _check_import("bs4"),
         "twscrape": _check_import("twscrape"),
+        "tvDatafeed": _check_import("tvDatafeed", distribution="tradingview-datafeed"),
     }
 
     binaries = {
@@ -174,6 +178,7 @@ def run_doctor(as_json: bool = False) -> int:
         "faster_whisper": "pip install scraperx[whisper]     # GPU transcription (4x faster)",
         "bs4": "pip install scraperx[video-discovery]   # robust embed scanning",
         "twscrape": "pip install scraperx[twscrape]    # account-backed X scraping (opt-in)",
+        "tvDatafeed": 'pip install ".[tv-resolve]"  # from a ScraperX checkout',
     }
     for pkg, (ok, ver) in optionals.items():
         if ok:

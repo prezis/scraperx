@@ -40,3 +40,11 @@ jobs:
 
       - name: Test (with extras)
         run: pytest -v
+
+      - name: Check uv.lock and test the TradingView adapter with synthetic data
+        run: |
+          python -m pip install "uv==0.11.5"
+          uv lock --check --python "$(command -v python)"
+          uv sync --locked --python "$(command -v python)" --extra dev --extra tv-resolve
+          .venv/bin/python -c 'from tvDatafeed import Interval, TvDatafeed'
+          .venv/bin/python -m pytest -q tests/test_tv_symbol_resolver.py

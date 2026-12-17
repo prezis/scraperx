@@ -145,7 +145,7 @@ CREATE INDEX IF NOT EXISTS idx_web_fetch_fetched_at ON web_fetch_cache(fetched_a
 -- next call doesn't re-probe for hours.
 -- Status legal values: resolved | empty_no_data | not_found
 CREATE TABLE IF NOT EXISTS tv_symbol_cache (
-    cache_key TEXT PRIMARY KEY,        -- f"{ticker.upper()}:{exchange.upper()}"
+    cache_key TEXT PRIMARY KEY,        -- versioned ticker and exchange pair
     ticker TEXT NOT NULL,
     exchange TEXT NOT NULL,
     status TEXT NOT NULL,

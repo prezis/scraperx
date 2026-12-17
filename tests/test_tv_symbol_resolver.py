@@ -1,6 +1,6 @@
 """Tests for scraperx.tv_symbol_resolver — probe cascade + cache.
 
-Network-free: the tvDatafeed probe is injected via the _probe_fn parameter.
+Network-free. Exercise the provider using a synthetic transport or inject a probe.
 Cache uses tmp_path so the user's social.db is never touched.
 """
 
@@ -18,7 +18,6 @@ from scraperx.tv_symbol_resolver import (
     main_tv_resolve,
     resolve_symbol,
 )
-
 
 # ---------------------------------------------------------------------------
 # Auto-detect heuristics
@@ -278,7 +277,7 @@ def test_cache_ttl_expiry(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_tvdatafeed_not_installed_returns_not_found(tmp_path, monkeypatch):
+def test_tvdatafeed_not_installed_returns_unavailable(tmp_path, monkeypatch):
     """If tvDatafeed is missing, _probe_one raises TvDatafeedNotInstalled,
     which resolve_symbol catches and surfaces as a clear error_msg.
     """
@@ -290,6 +289,7 @@ def test_tvdatafeed_not_installed_returns_not_found(tmp_path, monkeypatch):
     db = str(tmp_path / "tv.db")
     res = resolve_symbol("VIX9D", asset_class="vol", db_path=db, _probe_fn=raising_probe)
     assert not res.ok
+    assert res.status == "unavailable"
     assert "simulated missing dep" in res.error_msg
 
 
@@ -340,3 +340,113 @@ def test_cli_unresolved_returns_nonzero(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == 1
     assert "unresolved" in out
+
+
+def test_qualified_ticker_never_probes_a_different_exchange(tmp_path):
+    calls = []
+
+    def probe(ticker, exchange):
+        calls.append((ticker, exchange))
+        return "resolved", ""
+
+    result = resolve_symbol(" tvc:vix9d ", db_path=str(tmp_path / "symbols.db"), _probe_fn=probe)
+    assert result.tv_symbol == "TVC:VIX9D"
+    assert calls == [("VIX9D", "TVC")]
+    conflict = resolve_symbol("TVC:VIX9D", candidates=["CBOE"], no_cache=True, _probe_fn=probe)
+    assert not conflict.ok and not conflict.tried
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("ticker", ["NASDAQ:", ":AAPL", "NASDAQ:AAPL:MSFT", "BTC\nUSD"])
+def test_invalid_pair_does_not_start_probe(ticker):
+    result = resolve_symbol(ticker, no_cache=True, _probe_fn=lambda *_: pytest.fail("unexpected probe"))
+    assert not result.ok and not result.tried
+
+
+def test_unavailable_is_retried_and_does_not_pollute_negative_cache(tmp_path):
+    db = str(tmp_path / "symbols.db")
+    result = resolve_symbol("VIX9D", strict=True, db_path=db,
+                            _probe_fn=lambda *_: ("unavailable", "provider timeout"))
+    assert result.status == "unavailable"
+    assert tvr._cache_get("VIX9D", "CBOE", db_path=db) is None
+    retry = resolve_symbol("VIX9D", strict=True, db_path=db, _probe_fn=lambda *_: ("resolved", ""))
+    assert retry.ok and not retry.was_cached
+
+
+def test_legacy_negative_record_does_not_hide_recovery(tmp_path):
+    db = str(tmp_path / "symbols.db")
+    conn = tvr._open_db(db)
+    conn.execute("INSERT INTO tv_symbol_cache VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 ("VIX9D:CBOE", "VIX9D", "CBOE", "not_found", time.time(), 86400, "timeout"))
+    conn.commit()
+    result = resolve_symbol("VIX9D", strict=True, db_path=db, _probe_fn=lambda *_: ("resolved", ""))
+    assert result.ok and not result.was_cached
+
+
+def test_relative_db_path_and_cached_empty_frame(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = resolve_symbol("FOO", strict=True, db_path="symbols.db", _probe_fn=lambda *_: ("empty_no_data", ""))
+    assert result.status == "empty_no_data"
+    cached = resolve_symbol("FOO", strict=True, db_path="symbols.db",
+                            _probe_fn=lambda *_: pytest.fail("unexpected probe"))
+    assert cached.status == "empty_no_data" and cached.was_cached
+
+
+def test_missing_dependency_is_not_reported_as_a_missing_symbol(monkeypatch, capsys):
+    import json
+    import sys
+
+    monkeypatch.setitem(sys.modules, "tvDatafeed", None)
+    rc = main_tv_resolve(["tv-resolve", "VIX9D", "--strict", "--json", "--no-cache"])
+    data = json.loads(capsys.readouterr().out)
+    assert rc == 2 and data["status"] == "unavailable"
+    assert "tv-resolve" in data["error_msg"]
+
+
+@pytest.mark.parametrize("event", ["daily_bar", "timeout", "disconnect"])
+def test_provider_parses_daily_bar_and_closes_socket(event, monkeypatch, tmp_path):
+    """Use the installed provider and a synthetic WebSocket. No remote access."""
+    from unittest.mock import MagicMock
+
+    provider = pytest.importorskip("tvDatafeed.main")
+    socket = MagicMock()
+    if event == "daily_bar":
+        socket.recv.side_effect = [
+            '{"m":"timescale_update","p":["session",{"s1":{"s":[{"i":0,"v":[1704067200,1,2,1,2,10]}]}}]}',
+            '{"m":"series_completed"}',
+        ]
+    elif event == "timeout":
+        socket.recv.side_effect = TimeoutError("private diagnostic")
+    else:
+        socket.send.side_effect = ConnectionError("private diagnostic")
+    monkeypatch.setattr(provider, "create_connection", lambda *a, **kw: socket)
+    db = str(tmp_path / "tv.db")
+    result = resolve_symbol("AAPL", candidates=["NASDAQ"], db_path=db)
+    socket.close.assert_called_once()
+    if event == "daily_bar":
+        assert result.ok and result.tv_symbol == "NASDAQ:AAPL"
+        assert any("NASDAQ:AAPL" in call.args[0] for call in socket.send.call_args_list)
+    else:
+        assert result.status == "unavailable"
+        assert "private diagnostic" not in result.error_msg
+        assert tvr._cache_get("AAPL", "NASDAQ", db_path=db) is None
+
+
+def test_provider_success_is_not_masked_by_inconclusive_first_venue():
+    probe = _make_probe({"CBOE": ("unavailable", "inconclusive"), "TVC": ("resolved", "")})
+    res = resolve_symbol("VIX9D", no_cache=True, _probe_fn=probe)
+    assert res.tv_symbol == "TVC:VIX9D"
+
+
+def test_negative_cannot_override_an_inconclusive_probe():
+    res = resolve_symbol("VIX9D", no_cache=True,
+                         _probe_fn=_make_probe({"CBOE": ("unavailable", "inconclusive")}))
+    assert not res.ok and res.status == "unavailable"
+
+
+def test_doctor_uses_distribution_name(monkeypatch):
+    from scraperx import doctor
+
+    monkeypatch.setattr(doctor, "import_module", lambda name: None)
+    monkeypatch.setattr(doctor, "version", lambda name: {"tradingview-datafeed": "2.1.1"}[name])
+    assert doctor._check_import("tvDatafeed", distribution="tradingview-datafeed") == (True, "2.1.1")

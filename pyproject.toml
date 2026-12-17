@@ -49,7 +49,7 @@ stealth = ["scrapling[fetchers]>=0.4.12"]
 crawl = ["scrapling[fetchers]>=0.5"]
 # Sanitised Markdown (scripts, styles, hidden prompt-injection text stripped): scraperx.page_markdown.
 markdown = ["scrapling[fetchers]>=0.5", "markdownify>=1.2.0"]
-tv-resolve = ["tvdatafeed>=2.1.0"]
+tv-resolve = ["tradingview-datafeed==2.1.1"]
 silent-video = ["pytesseract>=0.3.13", "av>=14.0"]
 dev = ["pytest>=9.0.3", "pytest-cov>=7.1.0"]
 
