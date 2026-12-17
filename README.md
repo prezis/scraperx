@@ -119,7 +119,8 @@ scraperx @elonmusk                                 # profile
 scraperx search '#solana "wallet drained"' -n 10    # X search: Desearch / Brave if keyed, else Nitter RSS (no key)
 scraperx x user solana -n 40 --no-reposts          # an account's posts (FxTwitter v2, no X account)
 scraperx x replies https://x.com/user/status/123   # replies under a post
-scraperx https://youtube.com/watch?v=dQw4w9WgXcQ   # YouTube transcript
+scraperx "https://youtube.com/watch?v=dQw4w9WgXcQ"   # Detect original language
+scraperx "https://youtu.be/dQw4w9WgXcQ" --language en
 scraperx https://vimeo.com/76979871                # Vimeo transcript
 scraperx discover https://some-company.com/tour    # find embedded videos
 ```
@@ -323,7 +324,7 @@ res = vm.get_transcript(
 )
 ```
 
-Transcription priority: creator-uploaded VTT → `faster-whisper` (GPU) → `whisper` CLI. Auto-detects GPU (float16 on CUDA, int8 on Metal, CPU fallback).
+YouTube defaults to `language="auto"`. ScraperX selects the original caption track from yt-dlp metadata. If it cannot identify one reliably, or the chosen track is unavailable, it falls back to speech recognition with `faster-whisper` or the `whisper` CLI. Install a Whisper backend for that fallback. Use `YouTubeScraper(language="pl")` or `--language pl` to choose Polish captions and set the expected spoken language for Whisper. Whisper transcribes the audio without translating it.
 
 ### 4b. Silent video transcription — frame OCR for audio-less videos
 
@@ -544,6 +545,19 @@ charts = extract_chart_data(page)         # one ChartSnapshot per Highcharts ins
 for c in charts:
     print(c.title, [(s.name, len(s.data)) for s in c.series])
 ```
+
+**Wayback date ranges and duplicate captures**
+
+```python
+from scraperx.wayback import query_cdx
+
+captures = query_cdx(
+    "example.org/", match_type="exact",
+    from_ts="20240201", to_ts="202402", collapse="timestamp:8",
+)
+```
+
+This selects February 2024 through the last second of February 29 and groups adjacent captures by day. Timestamp bounds accept 4, 6, 8, 10, 12 or 14 digits. A timestamp takes precedence over the year on its side of the range.
 
 **Wayback multi-generation recovery — never declare a year unrecoverable
 until you've tried every URL family:**
@@ -812,6 +826,7 @@ Options:
   --thread            Fetch full thread (for tweet URLs)
   --cookies PATH      Cookies file for yt-dlp
   --whisper-model M   Whisper model: base | medium | large (default: base)
+  --language CODE     YouTube language (default auto, e.g. pl or en)
   --force-whisper     Skip auto-captions, go straight to Whisper
   -v, --verbose       Debug logging
 

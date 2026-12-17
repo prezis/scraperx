@@ -9,11 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- YouTube `--language` and automatic original caption selection, with Whisper detection for ambiguous tracks (#23).
+- Wayback CDX `collapse`, `from_ts` and `to_ts` with calendar-aware inclusive bounds (#15, #16).
+- Regression tests for single and multiple quota limits and the empty case (#14).
+
 - `scraperx pumpfun` looks up public Pump.fun profiles in both directions, reports conflicts and exports caller rankings as JSON or CSV.
 - `scraperx pump-posts` validates recent callout timestamps. `scraperx pump-board` parses saved or rendered public ranking tables.
 - The packaged skill covers profile matching, buyer PnL horizons and callout attribution limits.
 
 ### Changed
+
+- Updated minimum versions for setuptools, pytest-cov, twscrape, Beautiful Soup and Playwright.
 
 - Updated Scrapling capability checks for 0.5.4 while retaining support for earlier releases.
 
