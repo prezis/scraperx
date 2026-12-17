@@ -38,10 +38,12 @@ Usage:
 
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Iterable
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
@@ -159,6 +161,26 @@ def _validate_collapse(collapse: str) -> None:
         raise ValueError("collapse N must be a positive 32-bit decimal integer")
 
 
+def _normalise_cdx_ts(ts: str | None, *, end: bool) -> str | None:
+    """Expand an inclusive CDX bound to the first or last valid second."""
+    if ts is None:
+        return None
+    if not isinstance(ts, str):
+        raise TypeError("timestamp must be a string")
+    if not ts.isascii() or not ts.isdigit():
+        raise ValueError("timestamp must be all digits (ASCII)")
+    if len(ts) not in (4, 6, 8, 10, 12, 14):
+        raise ValueError("timestamp must be 4/6/8/10/12/14 digits")
+
+    year = int(ts[:4])
+    month = int(ts[4:6]) if len(ts) >= 6 else (12 if end else 1)
+    day = int(ts[6:8]) if len(ts) >= 8 else (calendar.monthrange(year, month)[1] if end else 1)
+    clock = ts[8:] + ("235959" if end else "000000")[len(ts[8:]):]
+    # Validate the supplied fields as well as the expanded date.
+    datetime(year, month, day, int(clock[:2]), int(clock[2:4]), int(clock[4:]))
+    return f"{year:04d}{month:02d}{day:02d}{clock}"
+
+
 def _build_cdx_url(
     url_pattern: str,
     *,
@@ -167,8 +189,16 @@ def _build_cdx_url(
     limit: int,
     match_type: str,
     collapse: str | None = None,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
 ) -> str:
-    """Compose the CDX query URL with an explicit field allow-list."""
+    """Compose the CDX query URL with an explicit field allow-list.
+
+    Date bounds: pass either ``from_year`` / ``to_year`` (year-precision) or
+    ``from_ts`` / ``to_ts`` (sub-year precision via ``YYYYMMDD``,
+    ``YYYYMMDDhhmmss``, etc.). When both are set on the SAME side, the
+    ``_ts`` variant wins (more precise).
+    """
     if match_type not in ("exact", "prefix", "host", "domain"):
         raise ValueError(f"match_type must be one of exact/prefix/host/domain, got {match_type!r}")
     parts = [
@@ -178,12 +208,15 @@ def _build_cdx_url(
         f"matchType={match_type}",
         f"fl={','.join(_CDX_FIELDS)}",
     ]
-    from_ts = _year_to_ts(from_year, end=False)
-    to_ts = _year_to_ts(to_year, end=True)
-    if from_ts is not None:
-        parts.append(f"from={from_ts}")
-    if to_ts is not None:
-        parts.append(f"to={to_ts}")
+    # A more precise bound overrides the year on the same side.
+    from_resolved = _normalise_cdx_ts(from_ts, end=False) if from_ts is not None \
+        else _year_to_ts(from_year, end=False)
+    to_resolved = _normalise_cdx_ts(to_ts, end=True) if to_ts is not None \
+        else _year_to_ts(to_year, end=True)
+    if from_resolved is not None:
+        parts.append(f"from={from_resolved}")
+    if to_resolved is not None:
+        parts.append(f"to={to_resolved}")
     if collapse is not None:
         _validate_collapse(collapse)
         parts.append(f"collapse={quote(collapse, safe=':')}")
@@ -231,6 +264,8 @@ def query_cdx(
     *,
     from_year: int | None = None,
     to_year: int | None = None,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
     limit: int = 1000,
     match_type: str = "prefix",
     collapse: str | None = None,
@@ -243,6 +278,16 @@ def query_cdx(
         url_pattern: URL or path-prefix to query, e.g. ``"example.com/info/"``.
         from_year:   Lower bound year (inclusive). None = open-ended.
         to_year:     Upper bound year (inclusive). None = open-ended.
+        from_ts:     Sub-year-precision lower bound. Accepts CDX-shaped
+                     timestamps (digits only) of length 4/6/8/10/12/14:
+                     ``YYYY``, ``YYYYMM``, ``YYYYMMDD``, ``YYYYMMDDhh``,
+                     ``YYYYMMDDhhmm``, or full ``YYYYMMDDhhmmss``. Expanded
+                     to the first second of the given period.
+                     If set, OVERRIDES ``from_year`` (more precise wins).
+        to_ts:       Sub-year-precision upper bound, same accepted shapes
+                     as ``from_ts``. Expanded to the last second
+                     when shorter than 14 chars (e.g. ``"20180102"`` →
+                     ``"20180102235959"``). Overrides ``to_year``.
         limit:       Max snapshots to return. 1000 is the soft IA cap; bumping
                      higher will still work but costs IA more.
         match_type:  "exact" | "prefix" | "host" | "domain". Default "prefix".
@@ -259,12 +304,14 @@ def query_cdx(
 
     Raises:
         WaybackError: On non-200 status or malformed JSON.
-        ValueError: If ``collapse`` is not a valid CDX field or has bad form.
+        ValueError: If a date bound or collapse clause is invalid.
     """
     url = _build_cdx_url(
         url_pattern,
         from_year=from_year,
         to_year=to_year,
+        from_ts=from_ts,
+        to_ts=to_ts,
         limit=limit,
         match_type=match_type,
         collapse=collapse,
