@@ -27,6 +27,8 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 
+from ._transcript_common import transcribe_whisper_cli
+
 logger = logging.getLogger(__name__)
 
 YOUTUBE_URL_RE = re.compile(
@@ -58,6 +60,37 @@ def parse_youtube_url(url: str) -> str:
     if not m:
         raise ValueError(f"Not a valid YouTube URL: {url}")
     return m.group("id")
+
+
+def _valid_language(code: object) -> bool:
+    # yt-dlp accepts patterns and comma-separated lists. Request one track only.
+    return (isinstance(code, str)
+            and re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", code) is not None
+            and code.lower().split("-")[0] not in {"all", "und"})
+
+
+def _caption_language(meta: dict, language: str) -> str | None:
+    """Pick one yt-dlp track. Ambiguous metadata falls back to speech recognition."""
+    tracks = meta.get("automatic_captions")
+    if not isinstance(tracks, dict):
+        return language if language != "auto" else None
+    available = {code.lower(): code for code in sorted(tracks) if _valid_language(code)}
+    if language == "auto":
+        # Translated tracks can outnumber originals by hundreds to one.
+        originals = {k: v for k, v in available.items() if k.endswith("-orig")}
+        if len(originals) == 1:
+            return next(iter(originals.values()))
+        language = meta.get("language")
+        if not _valid_language(language):
+            return None
+        available = originals or available
+
+    tag = language.lower()
+    for candidate in (tag, tag.split("-")[0]):
+        match = available.get(candidate + "-orig") or available.get(candidate)
+        if match:
+            return match
+    return None
 
 
 def _detect_whisper_backend() -> str:
@@ -123,11 +156,13 @@ class YouTubeScraper:
         *,
         output_dir: str = DEFAULT_TRANSCRIPT_DIR,
         whisper_model: str = "base",
-        language: str = "en",
+        language: str = "auto",
         whisper_backend: str | None = None,
     ):
         self.output_dir = output_dir
         self.whisper_model = whisper_model
+        if language != "auto" and not _valid_language(language):
+            raise ValueError("YouTube language must be auto or a single language code")
         self.language = language
         self.whisper_backend = whisper_backend or _detect_whisper_backend()
         self._device, self._compute_type = _detect_gpu_for_whisper()
@@ -185,7 +220,8 @@ class YouTubeScraper:
 
         # Strategy 1: Auto-captions (fast)
         if not force_whisper:
-            transcript = self._try_auto_captions(url, video_id)
+            track = _caption_language(meta, self.language)
+            transcript = self._try_auto_captions(url, video_id, track) if track else None
             if transcript:
                 result.transcript = transcript
                 result.transcript_method = "auto_captions"
@@ -210,14 +246,14 @@ class YouTubeScraper:
 
         return result
 
-    def _try_auto_captions(self, url: str, video_id: str) -> str | None:
+    def _try_auto_captions(self, url: str, video_id: str, track: str) -> str | None:
         """Try to get auto-generated captions from YouTube."""
         with tempfile.TemporaryDirectory() as tmpdir:
             cmd = [
                 "yt-dlp",
                 "--write-auto-sub",
-                "--sub-lang",
-                self.language,
+                "--sub-langs",
+                track,
                 "--skip-download",
                 "--sub-format",
                 "vtt",
@@ -225,15 +261,14 @@ class YouTubeScraper:
                 os.path.join(tmpdir, video_id),
                 url,
             ]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-
-            # Look for subtitle file
-            for f in os.listdir(tmpdir):
-                if f.endswith(".vtt"):
-                    vtt_path = os.path.join(tmpdir, f)
-                    return self._parse_vtt(vtt_path)
-
-        return None
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                return None
+            vtt_path = os.path.join(tmpdir, f"{video_id}.{track}.vtt")
+            if result.returncode or not os.path.isfile(vtt_path):
+                return None
+            return self._parse_vtt(vtt_path)
 
     def _parse_vtt(self, vtt_path: str) -> str:
         """Parse VTT subtitle file to plain text."""
@@ -325,7 +360,7 @@ class YouTubeScraper:
         )
         segments, info = model.transcribe(
             audio_path,
-            language=self.language if self.language != "auto" else None,
+            language=self.language.split("-")[0].lower() if self.language != "auto" else None,
             beam_size=3,
         )
         lines = []
@@ -338,31 +373,9 @@ class YouTubeScraper:
 
     def _transcribe_whisper_cli(self, audio_path: str) -> str:
         """Transcribe with OpenAI whisper CLI (universal fallback)."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            cmd = [
-                "whisper",
-                audio_path,
-                "--model",
-                self.whisper_model,
-                "--language",
-                self.language,
-                "--output_format",
-                "txt",
-                "-o",
-                tmpdir,
-            ]
-            logger.info("Transcribing with whisper CLI model=%s", self.whisper_model)
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
-            if result.returncode != 0:
-                raise RuntimeError(f"Whisper CLI failed: {result.stderr[:300]}")
-
-            for f in os.listdir(tmpdir):
-                if f.endswith(".txt"):
-                    txt_path = os.path.join(tmpdir, f)
-                    with open(txt_path, encoding="utf-8") as fh:
-                        return fh.read().strip()
-
-        raise RuntimeError("Whisper CLI produced no output file")
+        return transcribe_whisper_cli(
+            audio_path, model=self.whisper_model, language=self.language.split("-")[0].lower(),
+        )
 
     def _save_transcript(self, result: YouTubeResult):
         """Save transcript to disk."""

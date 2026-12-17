@@ -138,13 +138,14 @@ def transcribe_whisper_cli(
             audio_path,
             "--model",
             model,
-            "--language",
-            language,
             "--output_format",
             "txt",
             "--output_dir",
             tmpdir,
         ]
+        # Only pin a language when the caller set one; "auto" lets whisper detect.
+        if language and language != "auto":
+            cmd += ["--language", language]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
         if result.returncode != 0:
             raise RuntimeError(f"whisper CLI failed: {result.stderr[:300]}")

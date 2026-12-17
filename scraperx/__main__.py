@@ -464,6 +464,8 @@ def _main_url():
     parser.add_argument("--cookies", help="Path to cookies file for yt-dlp")
     parser.add_argument("--whisper-model", default="base", help="Whisper model (base/medium/large)")
     parser.add_argument("--force-whisper", action="store_true", help="Skip auto-captions, use whisper")
+    parser.add_argument("--language", default="auto",
+                        help="YouTube language code (pl, en) or auto for the original audio (default)")
     parser.add_argument("--silent-video-frames", type=int, default=8,
                         help="N frames to OCR when video has no audio (tweet videos). 0 = disable")
     parser.add_argument("-v", "--verbose", action="store_true", help="Debug logging")
@@ -501,8 +503,8 @@ def _main_url():
 
 
 def _handle_youtube(args):
-    scraper = YouTubeScraper(whisper_model=args.whisper_model)
     try:
+        scraper = YouTubeScraper(whisper_model=args.whisper_model, language=args.language)
         result = scraper.get_transcript(args.url, force_whisper=args.force_whisper)
     except (RuntimeError, ValueError) as e:
         print(f"ERROR: {e}", file=sys.stderr)

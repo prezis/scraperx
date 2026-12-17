@@ -137,7 +137,7 @@ class TestAutoCaption:
         # First call: get_metadata
         meta_result = MagicMock(
             returncode=0,
-            stdout=json.dumps({"title": "Test", "channel": "Ch", "duration": 60}),
+            stdout=json.dumps({"title": "Test", "channel": "Ch", "duration": 60, "language": "en", "automatic_captions": {"en": [{}]}}),
         )
 
         # Second call: write-auto-sub (creates a .vtt file in tmpdir)
@@ -225,3 +225,111 @@ class TestWhisperBackendDetection:
 
         with pytest.raises(RuntimeError, match="No whisper backend"):
             scraper._whisper_transcribe(str(tmp_path / "fake.mp3"))
+
+
+@pytest.mark.parametrize("order", [("en", "pl-orig"), ("pl-orig", "en")])
+def test_auto_downloads_only_original_caption_and_reads_exact_file(tmp_path, monkeypatch, order):
+    from pathlib import Path
+
+    scraper = YouTubeScraper(output_dir=str(tmp_path), whisper_backend="none")
+    monkeypatch.setattr(scraper, "get_metadata", lambda url: {
+        "automatic_captions": {code: [{}] for code in order}
+    })
+    requested = []
+
+    def download(cmd, **kwargs):
+        requested.append(cmd[cmd.index("--sub-langs") + 1])
+        base = cmd[cmd.index("-o") + 1]
+        for code in order:
+            Path(f"{base}.{code}.vtt").write_text(f"WEBVTT\n\n{code}\n")
+        return MagicMock(returncode=0)
+
+    monkeypatch.setattr("scraperx.youtube_scraper.subprocess.run", download)
+    result = scraper.get_transcript("https://youtu.be/dQw4w9WgXcQ")
+    assert requested == ["pl-orig"]
+    assert result.transcript == "pl-orig"
+
+
+@pytest.mark.parametrize(("language", "metadata", "expected"), [
+    ("auto", {"language": "pl", "automatic_captions": {"en": [], "pl": []}}, "pl"),
+    ("auto", {"language": "pt-BR", "automatic_captions": {"pt-orig": [], "en": []}}, "pt-orig"),
+    ("auto", {"automatic_captions": {"en": [], "de": []}}, None),
+    ("auto", {"automatic_captions": {"pl-orig": [], "es-orig": []}}, None),
+    ("auto", {"language": "fr", "automatic_captions": {"en": []}}, None),
+    ("auto", {"automatic_captions": {"live_chat": []}}, None),
+    ("auto", {"automatic_captions": {"all-orig": []}}, None),
+    ("auto", {}, None),
+    ("en", {"language": "pl", "automatic_captions": {"pl-orig": [], "en": []}}, "en"),
+    ("pl", {"automatic_captions": {"en": []}}, None),
+])
+def test_requested_caption_language(language, metadata, expected):
+    from scraperx.youtube_scraper import _caption_language
+
+    assert _caption_language(metadata, language) == expected
+
+
+def test_ambiguous_captions_use_audio_detection(tmp_path, monkeypatch):
+    scraper = YouTubeScraper(output_dir=str(tmp_path), whisper_backend="whisper-cli")
+    monkeypatch.setattr(scraper, "get_metadata", lambda url: {"automatic_captions": {"en": [], "fr": []}})
+    monkeypatch.setattr(scraper, "_download_audio", lambda *args: str(tmp_path / "clip.mp3"))
+
+    def whisper(cmd, **kwargs):
+        from pathlib import Path
+        assert cmd[0] == "whisper" and "--language" not in cmd
+        directory = Path(cmd[cmd.index("--output_dir") + 1])
+        (directory / "clip.txt").write_text("audio")
+        return MagicMock(returncode=0)
+
+    monkeypatch.setattr("scraperx.youtube_scraper.subprocess.run", whisper)
+    result = scraper.get_transcript("https://youtu.be/dQw4w9WgXcQ")
+    assert result.transcript_method == "whisper"
+    assert result.transcript == "audio"
+
+
+@pytest.mark.parametrize("language", ["all", "en,pl", "en.*", "../en", "en/orig", ""])
+def test_rejects_caption_patterns_and_paths(tmp_path, language):
+    with pytest.raises(ValueError, match="language"):
+        YouTubeScraper(output_dir=str(tmp_path), language=language, whisper_backend="none")
+
+
+@pytest.mark.parametrize(("flag", "expected"), [([], "auto"), (["--language", "pl"], "pl")])
+def test_language_cli_forwarding(monkeypatch, flag, expected):
+    from scraperx import __main__ as cli
+
+    monkeypatch.setattr("sys.argv", ["scraperx", "https://youtu.be/dQw4w9WgXcQ", *flag])
+    with patch.object(cli, "YouTubeScraper") as yt:
+        yt.return_value.get_transcript.return_value = YouTubeResult("id", "Title", "Channel")
+        cli._main_url()
+        assert yt.call_args.kwargs["language"] == expected
+
+
+def test_original_marker_precedes_translated_track_for_auto():
+    from scraperx.youtube_scraper import _caption_language
+
+    meta = {"language": "en", "automatic_captions": {"en": [], "pl-orig": []}}
+    assert _caption_language(meta, "auto") == "pl-orig"
+    assert _caption_language(meta, "en") == "en"
+
+
+@pytest.mark.parametrize("language, expected", [("auto", None), ("pl", "pl"), ("pt-BR", "pt")])
+def test_language_passed_to_both_whisper_backends(tmp_path, monkeypatch, language, expected):
+    import sys
+    from pathlib import Path
+
+    scraper = YouTubeScraper(output_dir=str(tmp_path), language=language, whisper_backend="none")
+    model = MagicMock()
+    model.transcribe.return_value = ([], MagicMock(duration=0))
+    monkeypatch.setitem(sys.modules, "faster_whisper", MagicMock(WhisperModel=MagicMock(return_value=model)))
+    scraper._transcribe_faster_whisper("clip.mp3")
+    assert model.transcribe.call_args.kwargs["language"] == expected
+
+    def whisper(cmd, **kwargs):
+        if expected:
+            assert cmd[cmd.index("--language") + 1] == expected
+        else:
+            assert "--language" not in cmd
+        Path(cmd[cmd.index("--output_dir") + 1], "clip.txt").write_text("ok")
+        return MagicMock(returncode=0)
+
+    monkeypatch.setattr("scraperx.youtube_scraper.subprocess.run", whisper)
+    assert scraper._transcribe_whisper_cli("clip.mp3") == "ok"
