@@ -507,12 +507,13 @@ missing, the leg surfaces `ScraplingNotAvailable` and the cascade records it as
 a failure rather than crashing — install with `pip install 'scraperx[stealth]'`
 followed by `scrapling install`.
 
-### Find an index across brokers and platforms
+### Find a market across brokers and platforms
 
-`market-map` works offline. It groups public identifiers by the index they
-refer to, keeps each provider and product separate, and never loads a price
-or a trading account. The catalog covers selected markets. It is not a census
-of brokers, an exchange directory or a list of companies in an index.
+`market-map` groups instruments by exposure while keeping each provider and
+product separate. Built-in entries work offline. For an unknown ticker the
+command checks supported public instrument directories automatically. Specify
+the provider to limit requests and avoid collisions. No credentials, AI calls,
+trading accounts or paid data feeds are needed.
 
 ```bash
 scraperx market-map --list
@@ -520,7 +521,13 @@ scraperx market-map "S&P 500"
 scraperx market-map US500 --broker XTB
 scraperx market-map '^GSPC' --related --platform tradingview --kind index
 scraperx market-map 'CME_MINI:ES1!' --compare PEPPERSTONE:US500 --json
-scraperx market-map NASDAQ
+scraperx market-map FTMO:US500.cash
+scraperx market-map TOPSTEP:MES --compare THE5ERS:ESFUT
+scraperx market-map THE5ERS_CFD:SP500 --refresh
+scraperx market-map XSTOCKS:SPYx --compare AMEX:SPY --json
+scraperx market-map NVDAx --json
+scraperx market-map XSTOCKS:NVDAx --offline
+scraperx market-map --list --kind crypto_index
 ```
 
 - **Index names** show a family. `SP500` is a name and also a broker ticker.
@@ -541,9 +548,51 @@ scraperx market-map NASDAQ
   prices, sessions, contract rolls, volume definitions and currencies.
   A recognized delayed feed retains its full input identifier. An unmarked
   identifier gives no guarantee of real-time data.
-- **Automation** should inspect JSON status. A lookup exits 0 for any results
-  (including a list of alternatives), 1 for none. A comparison exits 2 if
-  ambiguous or unknown. Invalid arguments also exit 2.
+- **Automation** should require `status=exact` for one listing. Exit 0 includes
+  families and ambiguous choices. Exit 1 means no match in the selected
+  coverage. Exit 2 includes an unavailable source, partial results, invalid
+  arguments or an inconclusive comparison. See `checks` for each provider.
+
+#### What the catalog learns
+
+| Prefix | Public source and scope |
+| --- | --- |
+| `FTMO` | [FTMO](https://ftmo.com/en/symbols/) global instrument specifications, including FX and CFDs |
+| `TOPSTEP` | [Topstep](https://help.topstep.com/en/articles/8284206-when-and-what-products-can-i-trade) futures product codes |
+| `THE5ERS` | [The5ers futures](https://the5ers.com/futures-faqs/trading-instruments/) roots and continuous aliases |
+| `THE5ERS_CFD` | [The5ers specifications](https://the5ers.com/asset-specifications/) index CFDs |
+| `XTB` | [XTB international](https://www.xtb.com/int/indices) featured index CFDs |
+| `XSTOCKS` | [Kraken tokenized USD pairs](https://api.kraken.com/0/public/AssetPairs?aclass_base=tokenized_asset) checked against the issuer's symbol, underlying, ISINs, trading status and network metadata |
+
+Other providers such as XM and Pepperstone use the built-in list only.
+Each directory is a subset of what a firm may offer. Missing from a public
+list does not establish that an instrument is unavailable in your account.
+
+Directories and confirmed entries stay in `~/.scraperx/market-catalog.sqlite3`.
+Only an exact requested product can enter the confirmed list. JSON includes
+`source` and a UTC `verified_at` for learned products. The timestamp uses
+the directory snapshot, even if issuer verification happened later. Snapshots
+also cache misses. After 24 hours the next lookup checks again. No background
+process runs. Use `--refresh` to retry a dynamic ticker sooner. A changed
+identity produces `conflict` and stays excluded until the original identity
+can be verified. A failed check never renews a record. `--list`, `--offline`
+and `SCRAPERX_MARKET_OFFLINE=1` use only built-ins and unexpired entries.
+The environment setting governs market discovery only. TradingView probes
+remain a separate operation.
+
+[SPYx](https://assets.backed.fi/products/sp500-xstock) tracks the SPY ETF.
+[NVDAx](https://assets.backed.fi/products/nvidia-xstock) tracks NVIDIA.
+Both are tokenized tracker certificates. The ETF
+[AMEX:SPYX](https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-fossil-fuel-reserves-free-etf-spyx)
+has a different underlying. Bare `SPYX` or `SPYx` stays ambiguous even offline.
+Use `XSTOCKS:SPYx` or `AMEX:SPYX`. For crypto benchmarks see
+`COINDESK:CD20` and `NASDAQ_INDEX:NCI`. Market capitalization (`CRYPTOCAP:TOTAL`)
+and dominance (`CRYPTOCAP:BTC.D`) are separate metrics.
+
+`tv-resolve` can populate the same catalog for explicit external prefixes
+and distinctive spellings such as `NVDAx` or `US500.cash`. It will ask for
+a TradingView exchange before treating those products as chart symbols.
+Use an explicit venue for a stock such as `NASDAQ:NVDA`.
 
 For example, [XTB describes US500](https://www.xtb.com/en/indices/us500)
 as a futures-based CFD. [XM](https://www.xm.com/equity-indices) uses

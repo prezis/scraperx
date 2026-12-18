@@ -1,6 +1,6 @@
 ---
 name: scraperx
-description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers, market identifiers across brokers, Binance Spot candles and GitHub repositories. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
+description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers, market identifiers across brokers, prop firms and xStocks, Binance Spot candles and GitHub repositories. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
 ---
 
 # ScraperX public readers
@@ -34,8 +34,10 @@ scrapling install          # the patched Chromium for walled sites and Reddit mi
 | Explore similar Pump.fun names | `scraperx pumpfun <fragment>` | review each candidate separately |
 | Pump.fun callers and buyer results | `scraperx pumpfun --top 5 --window monthly` | daily, weekly (default) or monthly, top 1–10, optional `--csv` |
 | Recent Pump.fun callouts | `scraperx pump-posts` | The Board, partial snapshot only |
-| Find index codes across brokers or platforms | `scraperx market-map "S&P 500" --json` | Offline reference. Use `--list` for coverage, `--related` for the underlying family, `--broker` or `--platform` for the destination. |
-| Check whether two tickers identify the same listing | `scraperx market-map XTB:US500 --compare PEPPERSTONE:US500 --json` | Keep distinct providers, contracts, delayed flags and sessions separate. Resolve ambiguous codes before any network request. |
+| Find index codes across brokers or platforms | `scraperx market-map "S&P 500" --json` | Use `--list` for coverage, `--related` for the underlying family, `--broker` or `--platform` for the destination. |
+| Verify a new broker or prop ticker | `scraperx market-map FTMO:US500.cash --json` | Use the exact prefix. Supported directories include FTMO, XTB, TOPSTEP, THE5ERS (futures) and THE5ERS_CFD (indices). |
+| Identify tokenized stocks and ETFs | `scraperx market-map XSTOCKS:NVDAx --json` | Verify the underlying. Bare SPYx is ambiguous with AMEX:SPYX. |
+| Check whether two tickers identify the same listing | `scraperx market-map XTB:US500 --compare PEPPERSTONE:US500 --json` | Keep distinct providers, contracts, delayed flags and sessions separate. Check ambiguous codes before selecting a venue. |
 | Inspect one Binance Spot candle | `scraperx spot-bar BINANCE:BTCUSDT --interval 1h --json` | Public Binance Spot. Defaults to the last closed candle. Use `--current` only for a provisional snapshot. |
 | Verify an authorized OHLCV reference | `scraperx spot-bar BINANCE:BTCUSDT --at 2024-01-01T00:00:00Z --interval 1h --expect O H L C V --json` | Replace the placeholders with exact decimal values. Match venue, UTC open, interval and base volume first. Exit 1 means a difference, 2 is inconclusive. |
 | Check a TradingView ticker and exchange when automated access is authorized | `scraperx tv-resolve NASDAQ:AAPL --json` | Optional `tv-resolve` extra. A qualified ticker fixes the exchange. Use `market-map` for ambiguous or unsupported names. Treat `unavailable` as inconclusive. |
@@ -77,6 +79,19 @@ Python API, same routes: `scraperx.search_tweets`, `scraperx.x_timeline.get_user
 - In a post, `mint` identifies the token. `called_ms` dates publication and `observed_ms` dates
   the sample. No stable author ID is available. A nickname match alone cannot prove authorship.
 - Respect refusals and rate limits. Do not switch to a browser to bypass denied API access.
+
+### Market identifiers
+
+- Start with `market-map PROVIDER:TICKER --json`. On a miss ScraperX checks public directories
+  without AI or login. Check `status`, `checks`, source links and `verified_at`. Use `--refresh` for
+  a fresh check of a dynamic ticker or `--offline` for built-ins and unexpired local results.
+  Directories expire after 24 hours and refresh on demand.
+- Require `exact` before identifying a listing. Preserve provider, product type and punctuation.
+  Never infer identity from a shared family or from a suffix alone. Treat `partial`, `unavailable`
+  and provider conflicts as inconclusive. Missing coverage cannot prove delisting.
+- Separate tokenized certificates (`XSTOCKS:SPYx`), ETFs (`AMEX:SPY`), crypto benchmarks
+  (`COINDESK:CD20`, `NASDAQ_INDEX:NCI`), market cap and dominance. Only use a populated
+  `tv_symbol` to select a TradingView chart.
 
 ### Other readers
 

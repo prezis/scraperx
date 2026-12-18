@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Offline `market-map` lookup, provider and instrument filters, source links and comparisons across index families. Delayed feed identifiers remain visible.
+- Verify unknown tickers against public FTMO, Topstep, The5ers and XTB directories on demand. Cache verified listings locally for 24 hours with source and timestamp, offline mode and forced refresh.
+- Cross-check xStocks with Kraken and issuer metadata. Disambiguate SPYx from the SPYX ETF and distinguish crypto indices, market capitalization and dominance.
+- Built-in `market-map` lookup, provider and instrument filters, source links and comparisons across index families. Delayed feed identifiers remain visible.
 - `spot-bar` reads one Binance Spot candle by UTC open, with an optional local comparison of all five OHLCV fields. Open candles are marked provisional.
 - YouTube `--language` and automatic original caption selection, with Whisper detection for ambiguous tracks (#23).
 - Wayback CDX `collapse`, `from_ts` and `to_ts` with calendar-aware inclusive bounds (#15, #16).

@@ -59,7 +59,8 @@ from contextlib import suppress
 from dataclasses import asdict, dataclass
 from typing import Literal
 
-from scraperx.market_map import NON_TV_PROVIDERS, named_families, ticker_listings
+from scraperx.market_map import NON_TV_PROVIDERS, lookup, named_families, ticker_listings
+from scraperx.market_sources import SOURCES
 
 __all__ = [
     "EXCHANGE_PRIORITY",
@@ -174,7 +175,9 @@ def auto_detect_asset_class(ticker: str) -> AssetClass:
     kinds = {r.kind for r in listings}
     if len(kinds) == 1:
         kind = kinds.pop()
-        return {"root": "futures", "etf": "equity"}.get(kind, kind)
+        if kind in {"market_cap", "dominance", "crypto_index"}:
+            return "index"
+        return {"root": "futures", "etf": "equity", "stock": "equity"}.get(kind, kind)
     if _INDEX_RE.match(t):
         return "index"
     if _FX_RE.match(t):
@@ -384,7 +387,8 @@ def resolve_symbol(
           resolved on a NEW exchange even if a previous one was cached as
           empty_no_data.
     """
-    ticker = (ticker or "").strip().upper()
+    original = (ticker or "").strip()
+    ticker = original.upper()
     if not ticker:
         return SymbolResolution(
             ticker="", symbol="", exchange="", status="not_found",
@@ -412,12 +416,39 @@ def resolve_symbol(
         cands = (prefix,)
     if any(":" in ex or any(ch.isspace() or not ch.isprintable() for ch in ex) for ex in cands):
         return SymbolResolution(ticker, symbol, "", "not_found", (), error_msg="invalid exchange")
+    if prefix in SOURCES and not no_cache:
+        # Learn an explicitly scoped public listing without probing TV for it.
+        lookup(f"{prefix}:{ticker}")
+    if not prefix and ticker == "SPYX" and candidates is None:
+        if not no_cache:
+            lookup(ticker)
+        return SymbolResolution(ticker, symbol, "", "ambiguous", (),
+                                error_msg="Specify AMEX:SPYX or use market-map XSTOCKS:SPYx.")
     if any(ex in NON_TV_PROVIDERS for ex in cands):
         return SymbolResolution(ticker, symbol, "", "unsupported", (),
                                 error_msg="Non-TradingView provider. Use market-map --related.")
     if not prefix:
         listings = ticker_listings(ticker)
         families = named_families(ticker)
+        if not listings and not families and candidates is None:
+            # Restrict automatic network discovery to distinctive product spellings.
+            # Keep ordinary equities on the existing TradingView path.
+            hinted = (original.endswith("x") and original[:-1].isupper()) or ticker.endswith((".CASH", "FUT"))
+            if hinted and not no_cache:
+                external = lookup(original)
+                if external["status"] in {"unavailable", "partial"}:
+                    return SymbolResolution(ticker, symbol, "", "unavailable", (),
+                                            error_msg="External listing unverified. Check market-map.")
+                if external["count"]:
+                    return SymbolResolution(ticker, symbol, "", "unsupported", (),
+                                            error_msg="External listing. Use market-map or specify a TradingView exchange.")
+                return SymbolResolution(ticker, symbol, "", "not_found", (),
+                                        error_msg="Unknown product. Specify a TradingView exchange or check market-map.")
+            if hinted or (not no_cache and any(
+                row["kind"] == "xstock" for row in lookup(ticker, offline=True)["matches"]
+            )):
+                return SymbolResolution(ticker, symbol, "", "unsupported", (),
+                                        error_msg="Specify a TradingView exchange or use market-map.")
         if listings or families:
             # --strict limits probes, but must never choose between brokers.
             compatible = asset_class == detected or (detected == "vol" and asset_class == "index")
