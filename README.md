@@ -507,6 +507,43 @@ missing, the leg surfaces `ScraplingNotAvailable` and the cascade records it as
 a failure rather than crashing — install with `pip install 'scraperx[stealth]'`
 followed by `scrapling install`.
 
+### Check a Binance Spot candle
+
+Use `spot-bar` to inspect one ordinary UTC candle from the
+[Binance public market data endpoint](https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only).
+It needs only the standard library. It makes one read-only request without
+credentials, a desktop app, a local cache or the optional TradingView client.
+
+```bash
+scraperx spot-bar BINANCE:BTCUSDT --interval 1h
+scraperx spot-bar BINANCE:BTCUSDT --interval 5m --current --json
+scraperx spot-bar BINANCE:BTCUSDT --interval 1h --at 2024-01-01T00:00:00Z --json
+```
+
+The default is the last closed hour. Choose a supported interval from
+`--help`. Supply a qualified Binance Spot symbol. Futures, perpetuals and
+other exchanges are out of scope. A current candle is provisional. Its close,
+high, low and volume can change between observations. `observed_at` is the
+HTTP response time. It does not measure the delay since the last trade.
+
+For a reproducible comparison, use the **same** market, ordinary candle type,
+interval, UTC opening time and base-asset volume. Use a reference you are
+authorized to process. Pass the five decimal values in open, high, low, close,
+volume order. They stay local. For example, with shell variables set to the
+reference values for that hour:
+
+```bash
+scraperx spot-bar BINANCE:BTCUSDT --interval 1h --at 2024-01-01T00:00:00Z \
+  --expect "$O" "$H" "$L" "$C" "$V" --json
+```
+
+- Exit 0 means a successful read (`ok`) or equality of all five fields (`match`).
+- Exit 1 means `mismatch`. Each reported difference equals exchange value minus
+  reference value. Decimal comparisons ignore trailing zeros and use no tolerance.
+- Exit 2 means invalid arguments or an unavailable observation. Check the system
+  clock, symbol and time. The command rejects unexpected candle boundaries,
+  response clock skew over 15 seconds and inconsistent price ranges.
+
 ### TradingView symbol lookup
 
 The optional `tv-resolve` command checks which exchange can supply a daily bar
@@ -530,6 +567,10 @@ python -m pip install ".[tv-resolve]"
 This third-party client is unofficial. Only use it with authorization for
 the data access involved. [TradingView restricts automated data collection](https://www.tradingview.com/support/solutions/43000674726-why-is-my-account-banned-due-to-suspicious-activity/).
 The automated tests use synthetic responses and need no account or live feed.
+The [official TradingView MCP](https://www.tradingview.com/mcp/docs/) is a
+separate product. Its [personal use exception](https://www.tradingview.com/policies/)
+in section 27 covers that server. Do not assume it authorizes third-party
+clients, automated collection, databases or trading systems.
 
 For permitted use, `scraperx tv-resolve NASDAQ:AAPL --json` reports the pair and
 attempted exchanges. `--strict` limits a bare ticker to one candidate.

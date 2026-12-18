@@ -140,6 +140,10 @@ def main():
             from scraperx.papers import main_papers
 
             sys.exit(main_papers())
+        if subcmd == "spot-bar":
+            from scraperx.spot_bar import main as spot_main
+
+            sys.exit(spot_main(sys.argv[2:]))
         if subcmd == "tv-resolve":
             from scraperx.tv_symbol_resolver import main_tv_resolve
 
@@ -456,7 +460,10 @@ def _print_reddit_post(p, comments: str | None = None) -> None:
 def _main_url():
     parser = argparse.ArgumentParser(
         description="Scrape X/Twitter tweets, profiles, threads, or YouTube transcripts",
-        epilog="Pump.fun readers: scraperx pumpfun --help, scraperx pump-posts --help, scraperx pump-board --help",
+        epilog=(
+            "Pump.fun readers: scraperx pumpfun --help, scraperx pump-posts --help, scraperx pump-board --help. "
+            "Market tools: scraperx spot-bar --help, scraperx tv-resolve --help."
+        ),
     )
     parser.add_argument("url", nargs="?", help="Tweet URL, profile URL, or YouTube URL")
     parser.add_argument("--json", action="store_true", help="Output raw JSON")

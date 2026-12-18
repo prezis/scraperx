@@ -1,6 +1,6 @@
 ---
 name: scraperx
-description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers and GitHub repositories. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
+description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers, Binance Spot candles and GitHub repositories. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
 ---
 
 # ScraperX public readers
@@ -34,6 +34,8 @@ scrapling install          # the patched Chromium for walled sites and Reddit mi
 | Explore similar Pump.fun names | `scraperx pumpfun <fragment>` | review each candidate separately |
 | Pump.fun callers and buyer results | `scraperx pumpfun --top 5 --window monthly` | daily, weekly (default) or monthly, top 1–10, optional `--csv` |
 | Recent Pump.fun callouts | `scraperx pump-posts` | The Board, partial snapshot only |
+| Inspect one Binance Spot candle | `scraperx spot-bar BINANCE:BTCUSDT --interval 1h --json` | Public Binance Spot. Defaults to the last closed candle. Use `--current` only for a provisional snapshot. |
+| Verify an authorized OHLCV reference | `scraperx spot-bar BINANCE:BTCUSDT --at 2024-01-01T00:00:00Z --interval 1h --expect O H L C V --json` | Replace the placeholders with exact decimal values. Match venue, UTC open, interval and base volume first. Exit 1 means a difference, 2 is inconclusive. |
 | Check a TradingView ticker and exchange when automated access is authorized | `scraperx tv-resolve NASDAQ:AAPL --json` | Optional `tv-resolve` extra. A qualified ticker fixes the exchange. Treat `unavailable` as inconclusive. |
 | Check ranking display | `scraperx pump-board --html board.html` or `scraperx pump-board --render weekly` | Scrapling parser, live rendering additionally requires Playwright and Chromium |
 | X posts by words, `#tag`, `"phrase"`, `from:user`, `since:` | `scraperx search '#tag "phrase"' -n 20 [--time d\|w\|m\|y]` | Desearch (key) → Brave (key) → **Nitter search RSS** (no key) → DuckDuckGo |
