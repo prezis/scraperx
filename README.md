@@ -507,6 +507,51 @@ missing, the leg surfaces `ScraplingNotAvailable` and the cascade records it as
 a failure rather than crashing — install with `pip install 'scraperx[stealth]'`
 followed by `scrapling install`.
 
+### Find an index across brokers and platforms
+
+`market-map` works offline. It groups public identifiers by the index they
+refer to, keeps each provider and product separate, and never loads a price
+or a trading account. The catalog covers selected markets. It is not a census
+of brokers, an exchange directory or a list of companies in an index.
+
+```bash
+scraperx market-map --list
+scraperx market-map "S&P 500"
+scraperx market-map US500 --broker XTB
+scraperx market-map '^GSPC' --related --platform tradingview --kind index
+scraperx market-map 'CME_MINI:ES1!' --compare PEPPERSTONE:US500 --json
+scraperx market-map NASDAQ
+```
+
+- **Index names** show a family. `SP500` is a name and also a broker ticker.
+  Use `VANTAGE:SP500` to select that specific CFD. `NASDAQ` alone can mean
+  either the Nasdaq-100 or the Nasdaq Composite.
+- **Tickers** keep their provider and punctuation. `US500` has several
+  providers. `BLACKBULL:US500.F` and `BLACKBULL:US500` are separate products.
+  Use `--related` to see the full family before filtering. Unknown suffixes
+  are never silently stripped.
+- **Identifiers** use `PROVIDER:TICKER` within this catalog. The local prefixes
+  `XTB`, `XM`, `OANDA_API`, `YAHOO` and `CME_ROOT` mark other namespaces.
+  Only records with a populated `tv_symbol` identify TradingView instruments.
+  A root such as `ES` is a product code. A continuous series such as `ES1!`
+  is distinct from a dated futures contract. The catalog counts roots as
+  entries and counts ticker spellings once across providers.
+- **Comparison** returns `same_identifier`, `delivery_variant`, `related`,
+  `different`, `ambiguous` or `unknown`. Related listings can have different
+  prices, sessions, contract rolls, volume definitions and currencies.
+  A recognized delayed feed retains its full input identifier. An unmarked
+  identifier gives no guarantee of real-time data.
+- **Automation** should inspect JSON status. A lookup exits 0 for any results
+  (including a list of alternatives), 1 for none. A comparison exits 2 if
+  ambiguous or unknown. Invalid arguments also exit 2.
+
+For example, [XTB describes US500](https://www.xtb.com/en/indices/us500)
+as a futures-based CFD. [XM](https://www.xm.com/equity-indices) uses
+`US500Cash`. [CME](https://www.cmegroup.com/articles/faqs/micro-e-mini-equity-index-futures-frequently-asked-questions.html)
+distinguishes E-mini and Micro E-mini contracts. JSON entries include public
+reference links. Contract availability varies by region and account. Check
+the provider's current specification before relying on an identifier.
+
 ### Check a Binance Spot candle
 
 Use `spot-bar` to inspect one ordinary UTC candle from the
@@ -547,10 +592,15 @@ scraperx spot-bar BINANCE:BTCUSDT --interval 1h --at 2024-01-01T00:00:00Z \
 ### TradingView symbol lookup
 
 The optional `tv-resolve` command checks which exchange can supply a daily bar
-for a ticker. A bare ticker follows the candidate list in order. A qualified
+for a ticker. For known index products it consults the offline catalog first.
+For example, `SPX` selects `SP:SPX`, `ES1!` selects `CME_MINI:ES1!` and
+`SPX500USD` selects `OANDA:SPX500USD`. For an ambiguous name such as `US500`,
+choose a qualified TradingView ticker or one matching `--candidates` provider.
+Other bare tickers follow the existing candidate order. A qualified
 symbol such as `NASDAQ:AAPL` checks only that pair. A match confirms that a bar
-was returned for the requested pair. It does not establish a unique listing or
-real-time market access.
+was returned for the requested pair. The client constructs its label from the request.
+A successful lookup cannot independently verify the upstream data source,
+a unique listing or real-time market access.
 
 Use a fresh virtual environment from a checkout. The distribution is
 [`tradingview-datafeed`](https://pypi.org/project/tradingview-datafeed/2.1.1/)
@@ -581,6 +631,7 @@ attempted exchanges. `--strict` limits a bare ticker to one candidate.
 | `resolved` or `cache_hit` | 0 | Seven days from the successful check |
 | `empty_no_data` | 1 | Six hours for an explicitly empty frame |
 | `not_found` | 1 | One day for an explicit negative response. Invalid inputs are never stored. |
+| `ambiguous` or `unsupported` | 2 | No probe or cache entry. Use `market-map` to inspect alternatives. |
 | `unavailable` | 2 | Never stored. Check the installation with `scraperx doctor` and retry later if the service is unavailable. |
 
 ### 7. OSINT scraping primitives (1.7.0+)

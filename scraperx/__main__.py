@@ -140,6 +140,10 @@ def main():
             from scraperx.papers import main_papers
 
             sys.exit(main_papers())
+        if subcmd == "market-map":
+            from scraperx.market_map import main as market_main
+
+            sys.exit(market_main(sys.argv[2:]))
         if subcmd == "spot-bar":
             from scraperx.spot_bar import main as spot_main
 
@@ -462,7 +466,7 @@ def _main_url():
         description="Scrape X/Twitter tweets, profiles, threads, or YouTube transcripts",
         epilog=(
             "Pump.fun readers: scraperx pumpfun --help, scraperx pump-posts --help, scraperx pump-board --help. "
-            "Market tools: scraperx spot-bar --help, scraperx tv-resolve --help."
+            "Market tools: scraperx market-map --help, scraperx spot-bar --help, scraperx tv-resolve --help."
         ),
     )
     parser.add_argument("url", nargs="?", help="Tweet URL, profile URL, or YouTube URL")

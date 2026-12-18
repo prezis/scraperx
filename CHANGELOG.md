@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Resolve cataloged index symbols, continuous futures and broker CFDs before generic exchange guesses. Return an explicit status for ambiguous and unsupported identifiers.
 - Restored locked installs with the optional `tv-resolve` extra. The distribution `tradingview-datafeed` supplies the `tvDatafeed` module.
 - Preserved explicit exchange prefixes and separated provider failures from negative lookup results. Inconclusive results return `unavailable` (exit 2) and bypass the cache.
 
 ### Added
 
+- Offline `market-map` lookup, provider and instrument filters, source links and comparisons across index families. Delayed feed identifiers remain visible.
 - `spot-bar` reads one Binance Spot candle by UTC open, with an optional local comparison of all five OHLCV fields. Open candles are marked provisional.
 - YouTube `--language` and automatic original caption selection, with Whisper detection for ambiguous tracks (#23).
 - Wayback CDX `collapse`, `from_ts` and `to_ts` with calendar-aware inclusive bounds (#15, #16).

@@ -1,5 +1,6 @@
 """tv_symbol_resolver — TradingView symbol/exchange resolution with negative caching.
 
+Uses the offline index catalog before the generic exchange sweep.
 Checks one daily bar per candidate. A qualified input such as CBOE:VIX9D
 selects that exchange exclusively. No credentials are requested.
 
@@ -31,6 +32,7 @@ Asset class → exchange priority (probe order):
     equity    NASDAQ, NYSE, AMEX
     index     TVC, INDEX, CBOE, CRYPTOCAP
     crypto    BINANCE, COINBASE, KRAKEN, BYBIT, CRYPTOCAP
+    cfd       OANDA, PEPPERSTONE, FOREXCOM, BLACKBULL, VANTAGE, CAPITALCOM
 
 Auto-detection from ticker patterns: VIX*/SKEW/VVIX → vol, EURUSD/USDJPY → fx,
 BTCUSDT/ETHUSDT → crypto, ZN/ZB/CL/GC → futures (CME-family heuristics), else
@@ -57,6 +59,8 @@ from contextlib import suppress
 from dataclasses import asdict, dataclass
 from typing import Literal
 
+from scraperx.market_map import NON_TV_PROVIDERS, named_families, ticker_listings
+
 __all__ = [
     "EXCHANGE_PRIORITY",
     "AssetClass",
@@ -74,8 +78,8 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 
-AssetClass = Literal["futures", "vol", "fx", "equity", "index", "crypto", "auto"]
-ResolveStatus = Literal["resolved", "empty_no_data", "not_found", "cache_hit", "unavailable"]
+AssetClass = Literal["futures", "vol", "fx", "equity", "index", "crypto", "cfd", "auto"]
+ResolveStatus = Literal["resolved", "empty_no_data", "not_found", "cache_hit", "unavailable", "ambiguous", "unsupported"]
 
 
 class ResolverError(Exception):
@@ -94,6 +98,7 @@ EXCHANGE_PRIORITY: dict[str, tuple[str, ...]] = {
     "fx":      ("FX_IDC", "OANDA", "FOREXCOM"),
     "equity":  ("NASDAQ", "NYSE", "AMEX"),
     "index":   ("TVC", "INDEX", "CBOE", "CRYPTOCAP"),
+    "cfd":     ("OANDA", "PEPPERSTONE", "FOREXCOM", "BLACKBULL", "VANTAGE", "CAPITALCOM"),
     "crypto":  ("BINANCE", "COINBASE", "KRAKEN", "BYBIT", "CRYPTOCAP"),
 }
 
@@ -150,20 +155,26 @@ _FX_RE = re.compile(r"^(EUR|USD|GBP|JPY|CHF|AUD|NZD|CAD|CNH|MXN|ZAR|TRY)[A-Z]{3}
 # Crypto perp/spot pairs
 _CRYPTO_RE = re.compile(r"^[A-Z0-9]{2,8}(USDT|USDC|USD|BTC|ETH|EUR)$", re.IGNORECASE)
 # CME-family futures front-month tickers (plain and continuous)
-_FUTURES_RE = re.compile(r"^(ZN|ZB|ZF|ZT|ZQ|CL|GC|SI|NG|HG|ES|NQ|YM|RTY|HE|LE|ZC|ZS|ZW|ZL|ZM|6E|6J|6B|6A|6C|DX)[!]?[0-9]?$", re.IGNORECASE)
+_FUTURES_RE = re.compile(r"^(ZN|ZB|ZF|ZT|ZQ|CL|GC|SI|NG|HG|ES|NQ|YM|RTY|MES|MNQ|MYM|M2K|HE|LE|ZC|ZS|ZW|ZL|ZM|6E|6J|6B|6A|6C|DX)(?:[1-9]!?|![0-9]?)?$", re.IGNORECASE)
 # Common index tickers
 _INDEX_RE = re.compile(r"^(SPX|NDX|DJI|RUT|VIX|TOTAL[0-9]?|BTC\.D)$", re.IGNORECASE)
 
 
 def auto_detect_asset_class(ticker: str) -> AssetClass:
     """Best-effort guess of asset class from ticker patterns. Returns 'auto'
-    when no heuristic matches — caller should fall back to the broad sweep.
+    when no heuristic matches. The resolver separately checks ambiguous names.
     """
     t = (ticker or "").strip().upper()
     if not t:
         return "auto"
+    listings = ticker_listings(t)
+    t = t.rpartition(":")[2]
     if _VOL_RE.match(t):
         return "vol"
+    kinds = {r.kind for r in listings}
+    if len(kinds) == 1:
+        kind = kinds.pop()
+        return {"root": "futures", "etf": "equity"}.get(kind, kind)
     if _INDEX_RE.match(t):
         return "index"
     if _FX_RE.match(t):
@@ -366,6 +377,7 @@ def resolve_symbol(
         inconclusive and should be retried after checking provider availability.
 
     Notes:
+        - Ambiguous broker names and unsupported catalog entries return before any probe.
         - Negative results (empty_no_data, not_found) ARE cached with shorter
           TTLs so a re-run doesn't re-probe known-dead pairs.
         - Resolution is per-(ticker,exchange) — the same ticker can be
@@ -389,8 +401,9 @@ def resolve_symbol(
             or any(ch.isspace() or not ch.isprintable() for ch in ticker)):
         return SymbolResolution(ticker, ticker, "", "not_found", (), error_msg="invalid symbol")
     ticker = symbol
+    detected = auto_detect_asset_class(ticker)
     if asset_class == "auto":
-        asset_class = auto_detect_asset_class(ticker)
+        asset_class = detected
     cands = _build_candidates(asset_class, candidates)
     if prefix:
         if candidates is not None and prefix not in cands:
@@ -399,6 +412,28 @@ def resolve_symbol(
         cands = (prefix,)
     if any(":" in ex or any(ch.isspace() or not ch.isprintable() for ch in ex) for ex in cands):
         return SymbolResolution(ticker, symbol, "", "not_found", (), error_msg="invalid exchange")
+    if any(ex in NON_TV_PROVIDERS for ex in cands):
+        return SymbolResolution(ticker, symbol, "", "unsupported", (),
+                                error_msg="Non-TradingView provider. Use market-map --related.")
+    if not prefix:
+        listings = ticker_listings(ticker)
+        families = named_families(ticker)
+        if listings or families:
+            # --strict limits probes, but must never choose between brokers.
+            compatible = asset_class == detected or (detected == "vol" and asset_class == "index")
+            if listings and candidates is None and not compatible:
+                return SymbolResolution(ticker, symbol, "", "unsupported", (),
+                                        error_msg="Asset class conflicts with the catalog. Check market-map.")
+            if candidates is not None:
+                listings = [r for r in listings if r.provider in cands]
+            alias = families and ticker not in {n.upper() for n in families}
+            if len(listings) > 1 or (alias and candidates is None):
+                return SymbolResolution(ticker, symbol, "", "ambiguous", (),
+                                        error_msg="Choose a provider and product with market-map.")
+            if not listings or listings[0].platform != "tradingview":
+                return SymbolResolution(ticker, symbol, "", "unsupported", (),
+                                        error_msg="No exact TradingView listing selected. Use market-map --related.")
+            cands = (listings[0].provider,)
     if strict:
         cands = cands[:1]
 
@@ -477,7 +512,7 @@ def main_tv_resolve(argv: list[str] | None = None) -> int:
     parser.add_argument("ticker", help="Ticker to resolve, e.g. VIX9D, NASDAQ:AAPL, EURUSD")
     parser.add_argument(
         "--asset-class", default="auto",
-        choices=("auto", "futures", "vol", "fx", "equity", "index", "crypto"),
+        choices=("auto", "futures", "vol", "fx", "equity", "index", "crypto", "cfd"),
         help="Force a specific asset class (skip auto-detect).",
     )
     parser.add_argument(
@@ -514,7 +549,7 @@ def main_tv_resolve(argv: list[str] | None = None) -> int:
     else:
         print(_format_human(res))
 
-    if res.status == "unavailable":
+    if res.status in ("unavailable", "ambiguous", "unsupported"):
         return 2
     return 0 if res.ok else 1
 
