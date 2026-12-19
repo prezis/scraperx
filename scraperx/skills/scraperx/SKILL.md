@@ -19,11 +19,11 @@ scraperx itself is missing (`command not found`, `ModuleNotFoundError: scraperx`
 install lines and the exact command you were going to run (do not install packages yourself unless the user asks):
 
 ```bash
-python -m pip install "prezis-scraperx[stealth]==1.14.0"
+python -m pip install "prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main"
 scrapling install          # the patched Chromium for walled sites and Reddit mirrors
 ```
 
-Use a clean Python 3.10+ environment. The base install is `python -m pip install prezis-scraperx==1.14.0`. The distribution named `scraperx` on PyPI belongs to a different project. Keep the CLI and import name `scraperx`.
+Use a clean Python 3.10+ environment. The base install is `python -m pip install "prezis-scraperx @ git+https://github.com/prezis/scraperx.git@main"`. The distribution named `scraperx` on PyPI belongs to a different project. Keep the CLI and import name `scraperx`.
 
 `scraperx doctor` is for a broken install, not a first step. Pump commands already emit JSON. For other readers, check `--help` for `--json` support.
 

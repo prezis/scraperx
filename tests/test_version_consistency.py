@@ -130,5 +130,9 @@ def test_distribution_name_and_import_are_distinct():
     assert scraperx.__name__ == "scraperx"
     for file in (_ROOT / "README.md", _ROOT / "scraperx/skills/scraperx/SKILL.md"):
         instructions = file.read_text(encoding="utf-8")
-        assert f"prezis-scraperx=={scraperx.__version__}" in instructions
+        source = " @ git+https://github.com/prezis/scraperx.git@main"
+        assert f'pip install "prezis-scraperx{source}"' in instructions
+        for line in instructions.splitlines():
+            if re.search(r"""pip install ["']?prezis-scraperx""", line):
+                assert source in line
         assert not re.search(r"""pip install\s+["']?scraperx(?:\[|[=\s])""", instructions)

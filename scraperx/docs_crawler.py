@@ -764,7 +764,7 @@ def _main_docs_crawl() -> int:
             )
         except Exception as e:  # noqa: BLE001 — surface the TYPE, never a bare "failed"
             print(f"  stealth render FAILED: {type(e).__name__}: {e}")
-            print("  (install with: pip install 'prezis-scraperx[stealth]' && scrapling install)")
+            print("  (install with: pip install 'prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main' && scrapling install)")
             return 1
         print(f"  Recovered: {recovered}/{before}")
         print(f"  Remaining: {result.walled} walled + {result.shells} shell")

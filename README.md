@@ -11,8 +11,7 @@ ScraperX fetches social-media posts, transcribes videos, and verifies authentici
 
 > **Beta · 1.14.0 in the Git repository.** The [GitHub readers](#github-readers)
 > distinguish repository reports, individual files and public organization listings.
-> Check the [changelog](CHANGELOG.md) for changes since 1.13.0. Source versions
-> can be newer than the package available on PyPI.
+> Check the [changelog](CHANGELOG.md) for changes since 1.13.0. Install from GitHub. No PyPI account is needed.
 
 ---
 
@@ -40,7 +39,7 @@ Why no API keys? The official APIs are expensive, rate-limited, and unstable. Sc
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install prezis-scraperx==1.14.0
+python -m pip install "prezis-scraperx @ git+https://github.com/prezis/scraperx.git@main"
 scraperx --help
 ```
 
@@ -49,8 +48,8 @@ The distribution is `prezis-scraperx`. The CLI and Python import remain `scraper
 The PyPI name `scraperx` belongs to another project. Use a fresh virtual
 environment to avoid mixing the two packages or an older editable install.
 
-To install directly from GitHub, use
-`python -m pip install "prezis-scraperx @ git+https://github.com/prezis/scraperx.git"`.
+The command above needs Git and follows the latest `main`. For a reproducible install,
+replace `@main` with `@` followed by a reviewed full commit SHA.
 
 Or clone + editable:
 
@@ -74,7 +73,7 @@ pip install -e .
 Combined install:
 
 ```bash
-pip install "prezis-scraperx[vision,video-discovery,whisper]"
+pip install "prezis-scraperx[vision,video-discovery,whisper] @ git+https://github.com/prezis/scraperx.git@main"
 ```
 
 System tools (optional): `yt-dlp` for audio download on YouTube/Vimeo whisper path; `whisper` CLI as fallback when `faster-whisper` not installed.
@@ -96,7 +95,7 @@ claude plugin install scraperx@scraperx
 ```
 
 The plugin brings the skill only; the commands it routes to come from the package, so install scraperx too
-(`pip install "prezis-scraperx[stealth]"` then `scrapling install`). When
+(`pip install "prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main"` then `scrapling install`). When
 Claude Code is on the machine and the skill is missing or older than the installed scraperx, the CLI says so once a
 day on stderr (`SCRAPERX_NO_SKILL_HINT=1` silences it), and `scraperx doctor` reports it. After upgrading scraperx,
 run `scraperx skill install` again (plugin users: `claude plugin update scraperx@scraperx`).
@@ -344,7 +343,7 @@ print(result.full_text)        # timestamped on-screen text
 print(result.has_audio)        # False = confirms silent path was correct
 ```
 
-Requires the `tesseract` system binary (`apt install tesseract-ocr` or `brew install tesseract`) and the `[silent-video]` extra (`pip install 'prezis-scraperx[silent-video]'`).
+Requires the `tesseract` system binary (`apt install tesseract-ocr` or `brew install tesseract`) and the `[silent-video]` extra (`pip install 'prezis-scraperx[silent-video] @ git+https://github.com/prezis/scraperx.git@main'`).
 
 ### 5. Video discovery — scan any webpage
 
@@ -559,7 +558,7 @@ hosts); pass `allow_private=True` for tests.
 
 `scrapling_stealth` is opt-in (heavy patchright Chromium dep). When the dep is
 missing, the leg surfaces `ScraplingNotAvailable` and the cascade records it as
-a failure rather than crashing — install with `pip install 'prezis-scraperx[stealth]'`
+a failure rather than crashing — install with `pip install 'prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main'`
 followed by `scrapling install`.
 
 ### Find a market across brokers and platforms
@@ -1098,11 +1097,11 @@ Optional libraries:
   ✓ PIL
   ✓ faster_whisper (1.2.1)
   ✓ bs4
-  ✗ imagehash        — pip install prezis-scraperx[vision]      # perceptual avatar hashing
+  ✗ imagehash        — pip install 'prezis-scraperx[vision] @ git+https://github.com/prezis/scraperx.git@main'      # perceptual avatar hashing
 
 Summary:
   ✓ Fast transcription ready (faster-whisper + GPU)
-  ! Avatar matching falls back to SHA256 — install: pip install prezis-scraperx[vision]
+  ! Avatar matching falls back to SHA256 — install: pip install 'prezis-scraperx[vision] @ git+https://github.com/prezis/scraperx.git@main'
   ...
 ```
 
@@ -1490,5 +1489,5 @@ page.css(".price", auto_save=True)           # learn once ...
 page.css(".price", adaptive=True)            # ... relocate after the markup changes
 ```
 
-Install: `pip install 'prezis-scraperx[crawl]'` (spiders), `'prezis-scraperx[markdown]'`, `'prezis-scraperx[stealth]'` (browser) and `scrapling install`
+Install: `pip install 'prezis-scraperx[crawl] @ git+https://github.com/prezis/scraperx.git@main'` (spiders), replace `[crawl]` with `[markdown]` or `[stealth]` (browser) and `scrapling install`
 for the Chromium. After any Scrapling upgrade: `pytest` and `python tests/live/scrapling_live_probe.py`.

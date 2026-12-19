@@ -31,7 +31,7 @@ Usage as a one-shot bypass (skip the cascade):
     try:
         content, status = fetch_stealth(url, timeout=90)
     except ScraplingNotAvailable as e:
-        print(f"Install: pip install 'prezis-scraperx[stealth]' && scrapling install -- {e}")
+        print(f"Install: pip install 'prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main' && scrapling install -- {e}")
 
 Ground-truth proof (s33, 2026-05-06): cracked
 ``https://intel.arkm.com/explorer/entity/fomo`` after Jina + plain-Playwright
@@ -77,7 +77,7 @@ class ScraplingNotAvailable(RuntimeError):
     """Raised when Scrapling or its browser binary aren't installed.
 
     Install path:
-        pip install 'prezis-scraperx[stealth]'    # pulls scrapling[fetchers]
+        pip install 'prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main'    # pulls scrapling[fetchers]
         scrapling install                   # downloads patchright Chromium
 
     Without this dep the cascade leg returns a clear error to the caller
@@ -96,7 +96,7 @@ def _get_stealthy_fetcher() -> Any:
     except ImportError as e:
         raise ScraplingNotAvailable(
             f"scrapling not installed ({e}). "
-            "Install with: pip install 'prezis-scraperx[stealth]' && scrapling install"
+            "Install with: pip install 'prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main' && scrapling install"
         ) from e
     return StealthyFetcher
 
@@ -112,7 +112,7 @@ def _get_stealthy_session() -> Any:
     except ImportError as e:
         raise ScraplingNotAvailable(
             f"scrapling not installed ({e}). "
-            "Install with: pip install 'prezis-scraperx[stealth]' && scrapling install"
+            "Install with: pip install 'prezis-scraperx[stealth] @ git+https://github.com/prezis/scraperx.git@main' && scrapling install"
         ) from e
     return StealthySession
 

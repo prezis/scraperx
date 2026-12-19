@@ -173,11 +173,11 @@ def run_doctor(as_json: bool = False) -> int:
     # Optional libraries
     print("Optional libraries:")
     hints = {
-        "imagehash": "pip install prezis-scraperx[vision]      # perceptual avatar hashing",
+        "imagehash": "pip install 'prezis-scraperx[vision] @ git+https://github.com/prezis/scraperx.git@main'      # perceptual avatar hashing",
         "PIL": "(installed with [vision])",
-        "faster_whisper": "pip install prezis-scraperx[whisper]     # GPU transcription (4x faster)",
-        "bs4": "pip install prezis-scraperx[video-discovery]   # robust embed scanning",
-        "twscrape": "pip install prezis-scraperx[twscrape]    # account-backed X scraping (opt-in)",
+        "faster_whisper": "pip install 'prezis-scraperx[whisper] @ git+https://github.com/prezis/scraperx.git@main'     # GPU transcription (4x faster)",
+        "bs4": "pip install 'prezis-scraperx[video-discovery] @ git+https://github.com/prezis/scraperx.git@main'   # robust embed scanning",
+        "twscrape": "pip install 'prezis-scraperx[twscrape] @ git+https://github.com/prezis/scraperx.git@main'    # account-backed X scraping (opt-in)",
         "tvDatafeed": 'pip install ".[tv-resolve]"  # from a ScraperX checkout',
     }
     for pkg, (ok, ver) in optionals.items():
@@ -231,12 +231,12 @@ def run_doctor(as_json: bool = False) -> int:
     elif has_any_whisper:
         print(f"  {WARN} Transcription available but will use CPU — consider GPU for long videos")
     else:
-        print(f"  {CROSS} No transcription backend — install: pip install prezis-scraperx[whisper]")
+        print(f"  {CROSS} No transcription backend — install: pip install 'prezis-scraperx[whisper] @ git+https://github.com/prezis/scraperx.git@main'")
 
     if has_vision:
         print(f"  {CHECK} Avatar impersonation detection ready (pHash)")
     else:
-        print(f"  {WARN} Avatar matching falls back to SHA256 — install: pip install prezis-scraperx[vision]")
+        print(f"  {WARN} Avatar matching falls back to SHA256 — install: pip install 'prezis-scraperx[vision] @ git+https://github.com/prezis/scraperx.git@main'")
 
     if ollama["running"]:
         print(
@@ -249,7 +249,7 @@ def run_doctor(as_json: bool = False) -> int:
 
     print()
     print("Full install (all optionals):")
-    print('  pip install "prezis-scraperx[vision,video-discovery,whisper]"')
+    print('  pip install "prezis-scraperx[vision,video-discovery,whisper] @ git+https://github.com/prezis/scraperx.git@main"')
     print()
     print("For local-ai-mcp pairing (optional):")
     print("  https://github.com/prezis/local-ai-mcp")
