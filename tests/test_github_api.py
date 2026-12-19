@@ -105,7 +105,9 @@ def test_authorization_header_present_when_authed(mock_urlopen, monkeypatch):
     api = GithubAPI(token="xyz")
     api.get_repo("o", "r")
     sent_req = mock_urlopen.call_args[0][0]
-    assert sent_req.headers.get("Authorization") == "Bearer xyz"
+    assert sent_req.get_header("Authorization") == "Bearer xyz"
+    # urllib copies regular headers on redirects. Credentials must stay on the initial request.
+    assert "Authorization" not in sent_req.headers
 
 
 @patch("scraperx.github_analyzer.github_api.urllib.request.urlopen")
@@ -115,7 +117,7 @@ def test_authorization_header_absent_when_unauthed(mock_urlopen, monkeypatch):
     api = GithubAPI()
     api.get_repo("o", "r")
     sent_req = mock_urlopen.call_args[0][0]
-    assert sent_req.headers.get("Authorization") is None
+    assert sent_req.get_header("Authorization") is None
 
 
 # ---------------------------------------------------------------------------

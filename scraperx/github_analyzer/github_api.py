@@ -19,6 +19,7 @@ chaining, stricter header default types).
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -43,6 +44,12 @@ class GithubAPIError(Exception):
     """Base for anything that goes wrong hitting the GitHub API."""
 
 
+class GithubHTTPError(GithubAPIError):
+    def __init__(self, code: int, path: str) -> None:
+        self.code = code
+        super().__init__(f"GitHub HTTP {code} for {path}")
+
+
 class RepoNotFoundError(GithubAPIError):
     """HTTP 404 on a repo/resource we expected to exist."""
 
@@ -57,6 +64,22 @@ class RateLimitExceededError(GithubAPIError):
 
 # ---------------------------------------------------------------------------
 # Client
+
+
+def failure(exc: GithubAPIError) -> tuple[str, str]:
+    """Stable machine status and reason, without upstream text or request headers."""
+    if isinstance(exc, RepoNotFoundError):
+        return "not_found", "not_found_or_inaccessible"
+    if isinstance(exc, RateLimitExceededError):
+        return "unavailable", "rate_limited"
+    if isinstance(exc, GithubHTTPError):
+        return "unavailable", f"http_{exc.code}"
+    return "unavailable", "request_failed"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class GithubAPI:
@@ -85,6 +108,7 @@ class GithubAPI:
         self.rate_remaining: int = -1
         self.rate_reset: int = 0
         self.rate_limit: int = -1
+        self.last_link = ""
 
     @property
     def authenticated(self) -> bool:
@@ -138,35 +162,54 @@ class GithubAPI:
         self.rate_reset = self._int_header(headers, "X-RateLimit-Reset", self.rate_reset)
         self.rate_limit = self._int_header(headers, "X-RateLimit-Limit", self.rate_limit)
 
-    def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+    def _get(self, path: str, params: dict[str, Any] | None = None, *, public: bool = False) -> Any:
         """One-shot GET. See module docstring for rate-limit policy."""
         if self.rate_exhausted:
             raise RateLimitExceededError(self.rate_reset)
 
         url = self._build_url(path, params)
-        req = urllib.request.Request(url, headers=self._headers())
+        headers = self._headers()
+        opener = urllib.request.urlopen
+        authorization = headers.pop("Authorization", None)
+        if public:
+            opener = urllib.request.build_opener(_NoRedirect()).open
+        req = urllib.request.Request(url, headers=headers)
+        if authorization and not public:
+            # Keep credentials on the original GitHub API request only.
+            req.add_unredirected_header("Authorization", authorization)
         logger.debug("GET %s", url)
 
+        self.last_link = ""
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with opener(req, timeout=self.timeout) as resp:
                 self._absorb_rate_headers(resp.headers)
-                raw = resp.read()
+                link = resp.headers.get("Link")
+                self.last_link = link if isinstance(link, str) else ""
+                if public:
+                    limit = 4 * 1024 * 1024
+                    raw = resp.read(limit + 1)
+                    if len(raw) > limit:
+                        raise GithubAPIError("Oversized GitHub response")
+                else:
+                    raw = resp.read()
         except urllib.error.HTTPError as e:
             # HTTPError must be caught BEFORE URLError (it's a subclass).
-            self._absorb_rate_headers(e.headers)
-            if e.code == 403 and self.rate_remaining == 0:
+            self._absorb_rate_headers(e.headers or {})
+            if e.code == 429 or (e.code == 403 and (self.rate_remaining == 0 or (e.headers or {}).get("Retry-After"))):
                 raise RateLimitExceededError(self.rate_reset) from e
             if e.code == 404:
                 raise RepoNotFoundError(f"GitHub 404 for {path}") from e
-            raise GithubAPIError(f"GitHub HTTP {e.code} for {path}: {e.reason}") from e
+            raise GithubHTTPError(e.code, path) from e
         except urllib.error.URLError as e:
             raise GithubAPIError(f"Network error for {path}: {e.reason}") from e
+        except (OSError, http.client.HTTPException) as e:
+            raise GithubAPIError("GitHub connection failed") from e
 
         if not raw:
             raise GithubAPIError(f"Empty response body for {path}")
         try:
             parsed = json.loads(raw)
-        except json.JSONDecodeError as e:
+        except (ValueError, RecursionError) as e:
             raise GithubAPIError(f"Invalid JSON from {path}: {e}") from e
 
         if not isinstance(parsed, (dict, list)):
@@ -177,7 +220,29 @@ class GithubAPI:
 
     def get_repo(self, owner: str, repo: str) -> dict:
         """GET /repos/{owner}/{repo} — core metadata payload."""
-        return self._get(f"/repos/{owner}/{repo}")
+        payload = self._get(f"/repos/{owner}/{repo}")
+        if (
+            isinstance(payload, dict)
+            and "full_name" in payload
+            and str(payload["full_name"]).lower() != f"{owner}/{repo}".lower()
+        ):
+            raise GithubAPIError("Unexpected repository identity")
+        return payload
+
+    def resolve_commit(self, owner: str, repo: str, ref: str) -> dict:
+        encoded = urllib.parse.quote(ref, safe="")
+        return self._get(f"/repos/{owner}/{repo}/commits/{encoded}", {"per_page": 1}, public=True)
+
+    def get_file(self, owner: str, repo: str, path: str, commit: str) -> dict:
+        encoded = urllib.parse.quote(path, safe="/")
+        return self._get(f"/repos/{owner}/{repo}/contents/{encoded}", {"ref": commit}, public=True)
+
+    def get_org_repos(self, org: str, page: int, per_page: int) -> list[dict]:
+        return self._get(
+            f"/orgs/{org}/repos",
+            {"type": "public", "page": page, "per_page": per_page, "sort": "full_name", "direction": "asc"},
+            public=True,
+        )
 
     def get_contributors(self, owner: str, repo: str, per_page: int = 30) -> list[dict]:
         """GET /repos/{owner}/{repo}/contributors — sorted by commit count, default branch."""

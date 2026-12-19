@@ -321,6 +321,8 @@ def synthesize(
               misses.
         max_tokens: upper bound on generation length.
     """
+    if report.trust is None:
+        return report
     # Always stamp analyzed_at — useful for cache freshness checks downstream
     if report.analyzed_at == 0.0:
         report.analyzed_at = time.time()

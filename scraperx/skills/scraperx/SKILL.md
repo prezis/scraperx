@@ -1,6 +1,6 @@
 ---
 name: scraperx
-description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers, market identifiers across brokers, prop firms and xStocks, Binance Spot candles and GitHub repositories. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
+description: Read public X/Twitter, Reddit, Bluesky and Telegram posts, Pump.fun profiles, wallet links, caller rankings and callouts, web pages, video transcripts, research papers, market identifiers across brokers, prop firms and xStocks, Binance Spot candles and GitHub repositories, files and organization listings. Use the scraperx CLI for public searches, timelines, comments and profiles without logging in. Triggers include "find posts about", "Reddit comments", "sprawdź nick i wallet na Pump.fun", "ranking callerów", "kiedy był callout", "co piszą na X", and links to x.com, reddit.com or t.me.
 ---
 
 # ScraperX public readers
@@ -54,7 +54,9 @@ scrapling install          # the patched Chromium for walled sites and Reddit mi
 | Telegram public channel | `scraperx telegram posts <ch> -n 40`, `telegram search <ch> <q>`, `telegram info <ch>` | t.me/s/ web preview |
 | Bluesky: posts by words, an account's posts, a thread, a profile | `scraperx bluesky search <q> [--sort latest\|top]`, `bluesky user <handle> [--no-reposts]`, `bluesky thread <post url>`, `bluesky profile <handle>` | public AppView (search: first page only, up to 100 posts) |
 | YouTube / Vimeo transcript | `scraperx <video url>` | captions → whisper |
-| GitHub repo trust check | `scraperx github <owner/repo>` | GitHub API + mentions |
+| GitHub repository report | `scraperx github <owner/repo> --json` | Use a score only with `status=ok` and non-null `trust`. A deep link still gives a repository report. |
+| Read a public GitHub file | `scraperx github --file "<blob-url>" --lines 1-5 --json` | Cite the permalink, commit and line numbers. Use `--ref feature/docs` for a slash in a branch name. |
+| List public repositories of an organization | `scraperx github --org <login> --json` | Require `complete=true`. Inspect `reason` and page count if the listing is partial. |
 | papers on a topic (classic pre-2010 algorithm papers too), a citation check, a paper's full text | `scraperx papers search "<q>" --before 2010 [-n 10] [--abstract]`, `scraperx papers cite "<title>"`, `scraperx papers read <doi\|arXiv id\|title>` | OpenAlex + Crossref + arXiv + Semantic Scholar (merged, most cited first); read: OpenAlex / S2 open-access PDF → pdftotext |
 
 Keys are optional: `SCRAPERX_DESEARCH_API_KEY` (Desearch X search, full posts) and `SCRAPERX_BRAVE_API_KEY` (Brave web
@@ -79,6 +81,14 @@ Python API, same routes: `scraperx.search_tweets`, `scraperx.x_timeline.get_user
 - In a post, `mint` identifies the token. `called_ms` dates publication and `observed_ms` dates
   the sample. No stable author ID is available. A nickname match alone cannot prove authorship.
 - Respect refusals and rate limits. Do not switch to a browser to bypass denied API access.
+
+### GitHub
+
+- Use the scope the user asked for. `--file` takes a public blob URL and checks the file at a pinned
+  revision. Omit `--lines` to read the whole file or respect a line anchor. The limit is 1 MiB of UTF-8 text.
+- `--org` and `--file` use anonymous requests. Exit 1 means missing or inaccessible. Exit 2 means
+  invalid input. Exit 3 means unavailable or partial. Treat a missing score as unknown.
+- Use `--per-page` and `--max-pages` for an organization listing. Report any truncation.
 
 ### Market identifiers
 

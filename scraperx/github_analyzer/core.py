@@ -27,12 +27,13 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlsplit
 
 from scraperx.github_analyzer.github_api import (
     GithubAPI,
     GithubAPIError,
     RepoNotFoundError,
+    failure,
 )
 from scraperx.github_analyzer.mentions import ALL_SOURCES
 from scraperx.github_analyzer.schemas import (
@@ -64,6 +65,10 @@ class InvalidRepoUrlError(ValueError):
 class RepoRef:
     owner: str
     repo: str
+    target: str = ""
+    ref: str = ""
+    path: str = ""
+    fragment: str = ""
 
     @property
     def full_name(self) -> str:
@@ -74,44 +79,45 @@ class RepoRef:
         return f"https://github.com/{self.owner}/{self.repo}"
 
 
-def parse_repo_url(spec: str) -> RepoRef:
-    """Normalize a GitHub URL / shorthand / SSH spec → RepoRef.
-
-    Accepts:
-        owner/repo
-        https://github.com/owner/repo[.git]
-        https://github.com/owner/repo/tree/main/sub
-        git@github.com:owner/repo.git
-    """
+def parse_repo_url(spec: str, *, explicit_ref: str = "") -> RepoRef:
+    """Parse shorthand, SSH or GitHub URLs. Keep deep links separate from repo identity."""
     s = (spec or "").strip()
-    if not s:
-        raise InvalidRepoUrlError("empty spec")
-
-    if s.startswith("git@"):
-        _, _, tail = s.partition(":")
-        owner_repo = tail
-    elif "://" in s:
-        parsed = urlparse(s)
-        host = (parsed.netloc or "").lower()
-        if host and "github.com" not in host:
-            raise InvalidRepoUrlError(f"not a github.com URL: {host}")
-        owner_repo = parsed.path.lstrip("/")
-    else:
-        owner_repo = s
-
-    parts = [p for p in owner_repo.split("/") if p]
+    if not s or not s.isprintable() or "\\" in s:
+        raise InvalidRepoUrlError("empty or malformed GitHub spec")
+    if s.startswith("git@github.com:"):
+        s = s.removeprefix("git@github.com:")
+    try:
+        parsed = urlsplit(s)
+    except ValueError as exc:
+        raise InvalidRepoUrlError("invalid GitHub URL") from exc
+    if (parsed.scheme or parsed.netloc) and (
+        parsed.scheme not in {"https", "http"} or parsed.netloc.lower() not in {"github.com", "www.github.com"}
+    ):
+        raise InvalidRepoUrlError("expected a github.com URL")
+    parts = parsed.path.strip("/").split("/")
     if len(parts) < 2:
-        raise InvalidRepoUrlError(f"expected owner/repo, got: {spec!r}")
+        raise InvalidRepoUrlError("expected owner/repo")
+    owner, repo = parts[0], parts[1].removesuffix(".git")
+    if not _OWNER_REPO_RE.fullmatch(owner) or not _OWNER_REPO_RE.fullmatch(repo):
+        raise InvalidRepoUrlError("invalid owner/repo characters")
 
-    owner = parts[0]
-    repo = parts[1]
-    if repo.endswith(".git"):
-        repo = repo[: -len(".git")]
-
-    if not _OWNER_REPO_RE.match(owner) or not _OWNER_REPO_RE.match(repo):
-        raise InvalidRepoUrlError(f"invalid owner/repo characters: {owner}/{repo}")
-
-    return RepoRef(owner=owner, repo=repo)
+    target = "/".join(parts[2:])
+    ref = path = ""
+    if target.startswith(("blob/", "tree/")):
+        try:
+            tail = [unquote(p, errors="strict") for p in parts[3:]]
+        except UnicodeError as exc:
+            raise InvalidRepoUrlError("invalid link encoding") from exc
+        joined = "/".join(tail)
+        if any(not p or p in {".", ".."} or not p.isprintable() or "\\" in p for p in joined.split("/")):
+            raise InvalidRepoUrlError("invalid ref or path")
+        ref = explicit_ref or tail[0]
+        if not (joined == ref or joined.startswith(ref + "/")) or not ref or ref.endswith("/"):
+            raise InvalidRepoUrlError("--ref must match the beginning of the URL target")
+        path = joined[len(ref) + 1:]
+        if parts[2] == "blob" and not path:
+            raise InvalidRepoUrlError("expected a file path after the ref")
+    return RepoRef(owner, repo, target, ref, path, parsed.fragment)
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +252,8 @@ class GithubAnalyzer:
         spec: str,
         deep: bool = False,
         skip_mentions: bool = False,
+        *,
+        requested_ref: str = "",
     ) -> GithubReport:
         """Run the full pipeline for one repo. Never raises on network
         failures — errors are captured in `report.warnings`.
@@ -255,7 +263,7 @@ class GithubAnalyzer:
             deep: route synthesis via qwen3.5:27b instead of qwen3:4b
             skip_mentions: debug flag — skip Tier A + B for faster runs
         """
-        ref = parse_repo_url(spec)
+        ref = parse_repo_url(spec, explicit_ref=requested_ref)
         # Late import of __version__ to dodge the init circular — scraperx's
         # __init__.py imports github_analyzer, so we can't import at module top.
         try:
@@ -270,14 +278,36 @@ class GithubAnalyzer:
             scraperx_version=_sxv,
         )
 
+        if ref.target:
+            report.requested_target = ref.target
+            report.requested_ref = ref.ref or None
+            report.requested_path = ref.path or None
+            report.warnings.append(
+                "Repository scope only. The linked resource was not analyzed. "
+                "Use --file for a blob URL and --ref for branch names containing slashes."
+            )
+
         # 1. Core repo metadata (fatal if missing — no point continuing)
         try:
             repo_payload = self.api.get_repo(ref.owner, ref.repo)
-        except RepoNotFoundError:
-            report.warnings.append("Repository not found (404) — aborting pipeline")
-            return report
-        except GithubAPIError as e:
-            report.warnings.append(f"Core metadata fetch failed: {e}")
+            if (
+                not isinstance(repo_payload, dict)
+                or type(repo_payload.get("id")) is not int
+                or repo_payload["id"] <= 0
+                or not isinstance(repo_payload.get("full_name"), str)
+                or not repo_payload["full_name"]
+            ):
+                raise GithubAPIError("Missing repository identity")
+            for key in ("stargazers_count", "forks_count", "open_issues_count"):
+                if type(repo_payload.get(key)) is not int or repo_payload[key] < 0:
+                    raise GithubAPIError("Invalid repository counters")
+        except GithubAPIError as exc:
+            report.status, report.reason = failure(exc)
+            report.trust = None
+            report.warnings.append(
+                "Repository not found or inaccessible (404)"
+                if report.status == "not_found" else f"Core metadata fetch failed ({report.reason})"
+            )
             return report
 
         report.description = repo_payload.get("description", "") or ""

@@ -4,7 +4,7 @@ Public API:
     from scraperx.github_analyzer import analyze_repo, GithubAnalyzer
     from scraperx.github_analyzer import GithubReport, ExternalMention
 
-T1 ships the skeleton; analyze_repo() raises NotImplementedError until T3.
+    from scraperx.github_analyzer import read_file, list_org_repos
 """
 
 from scraperx.github_analyzer.core import (
@@ -14,6 +14,7 @@ from scraperx.github_analyzer.core import (
     analyze_repo,
     parse_repo_url,
 )
+from scraperx.github_analyzer.readers import list_org_repos, read_file
 from scraperx.github_analyzer.schemas import (
     ContributorInfo,
     ExternalMention,
@@ -36,5 +37,7 @@ __all__ = [
     "SecurityAdvisory",
     "TrendingRepo",
     "analyze_repo",
+    "list_org_repos",
     "parse_repo_url",
+    "read_file",
 ]

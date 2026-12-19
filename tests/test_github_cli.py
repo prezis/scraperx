@@ -101,6 +101,12 @@ def test_render_markdown_includes_warnings():
 # main_github CLI
 
 
+@pytest.fixture(autouse=True)
+def isolated_social_db(tmp_path, monkeypatch):
+    # The module computes the default path at import time.
+    monkeypatch.setattr("scraperx.social_db.DEFAULT_DB_PATH", str(tmp_path / "social.db"))
+
+
 @pytest.fixture
 def mock_analyzer():
     """Patch GithubAnalyzer so tests don't hit the real network."""

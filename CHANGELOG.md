@@ -7,13 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-19 (source)
+
 ### Fixed
+
+- The GitHub CLI validates repository links before opening the optional cache. Tests use temporary database paths, including on a read-only home directory.
+- Failed core metadata requests now return `not_found` or `unavailable` with `trust: null`, a reason and a nonzero exit. They skip verdict logging. A missing optional README still allows a score.
+- Keep the repository analyzer's authorization header on the initial request only.
 
 - Resolve cataloged index symbols, continuous futures and broker CFDs before generic exchange guesses. Return an explicit status for ambiguous and unsupported identifiers.
 - Restored locked installs with the optional `tv-resolve` extra. The distribution `tradingview-datafeed` supplies the `tvDatafeed` module.
 - Preserved explicit exchange prefixes and separated provider failures from negative lookup results. Inconclusive results return `unavailable` (exit 2) and bypass the cache.
 
 ### Added
+
+- GitHub reports identify their scope and retain deep-link targets. Use `github --file` for verified, numbered text at a pinned commit and `github --org` for paginated public repositories with explicit completeness.
 
 - Verify unknown tickers against public FTMO, Topstep, The5ers and XTB directories on demand. Cache verified listings locally for 24 hours with source and timestamp, offline mode and forced refresh.
 - Cross-check xStocks with Kraken and issuer metadata. Disambiguate SPYx from the SPYX ETF and distinguish crypto indices, market capitalization and dominance.

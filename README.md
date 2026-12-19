@@ -5,18 +5,14 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![CI](https://github.com/prezis/scraperx/actions/workflows/ci.yml/badge.svg)](https://github.com/prezis/scraperx/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.13.0-informational.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.14.0-informational.svg)](CHANGELOG.md)
 
 ScraperX fetches social-media posts, transcribes videos, and verifies authenticity — without API keys or account credentials. Built on stdlib, with optional extras for perceptual image hashing, web scraping helpers, and GPU-accelerated speech-to-text.
 
-> **Status: beta.** Core functionality is stable — **923 tests, fully offline** (as of 1.9.0 the
-> suite no longer talks to the internet; it used to, silently, and that had been failing CI since
-> 2026-07-17). Newest in **1.13.0**: **X, Reddit and Telegram without logging in** (Nitter-RSS X search, FxTwitter-v2 timelines and replies, a real redlib parser, Arctic Shift comment search) and **the scraperx skill ships with the package** (`scraperx skill install`, or the repo as a Claude Code plugin). In **1.12.0**: **Scrapling wired in properly** (spider crawler, sanitised Markdown, adaptive selectors, scrapling-0.5 XHR capture; see [docs/SCRAPLING.md](docs/SCRAPLING.md)). Previously, in **1.11.0**: **the cascade LEARNS which leg works, per host** — on a
-> walled site it stops re-trying the three legs that always 403 and goes straight to the one that
-> works. 1.10.0 added `stealth_session()` (N URLs on ONE browser, ~50% faster, measured); 1.9.0
-> made the *cookie* persist. 1.8.0 brought the Cloudflare-bypass leg, no-login Reddit, frame-OCR
-> for silent video, a documentation crawler, and the 403 fingerprint self-audit. See the
-> [CHANGELOG](CHANGELOG.md).
+> **Beta · 1.14.0 in the Git repository.** The [GitHub readers](#github-readers)
+> distinguish repository reports, individual files and public organization listings.
+> Check the [changelog](CHANGELOG.md) for changes since 1.13.0. Source versions
+> can be newer than the package available on PyPI.
 
 ---
 
@@ -31,7 +27,7 @@ ScraperX fetches social-media posts, transcribes videos, and verifies authentici
 - **Impersonation detection** (NEW) — perceptual-hash avatar matcher (pHash 8×8) with SQLite cache + rolling-window registry. Catches scammers who re-upload a victim's avatar under a typosquat handle.
 - **Scam content detection** — crypto-giveaway phrases, wallet addresses, shortener domains, emoji spam.
 - **Token extraction** — `$CASHTAG` mentions + known Solana tokens.
-- **GitHub deep analyzer** (NEW in 1.4.0) — paste any `owner/repo` URL, get a 0–100 trust verdict with 3-bullet rationale, community mention aggregation across HN / Reddit / StackOverflow / dev.to / arXiv / Papers With Code, notable forks, security advisories (GHSA), and sub-scores for bus factor / momentum / health / README quality. Optional LLM synthesis via local GPU.
+- **GitHub readers** — inspect public files, list organization repositories or analyze an accessible `owner/repo` for a 0–100 trust verdict with 3-bullet rationale, community mention aggregation across HN / Reddit / StackOverflow / dev.to / arXiv / Papers With Code, notable forks, security advisories (GHSA), and sub-scores for bus factor / momentum / health / README quality. Optional LLM synthesis via local GPU.
 - **GitHub trending** (NEW in 1.4.0) — `scraperx trending` lists github.com/trending for daily / weekly / monthly windows with language filters.
 - **SQLite persistence** — tweets, profiles, mentions, avatar hashes, search cache, GitHub repo/fork/mention caches with per-kind TTL.
 
@@ -364,9 +360,56 @@ result = fetch_any_video_transcript("https://some-blog.com/post-with-vimeo-embed
 
 Deduplicates by `(provider, id)`. Works without `beautifulsoup4` (regex fallback). Returns `VideoRef` objects with `page_url` + `referer` for embed-locked downstream calls.
 
-### 7. GitHub deep analyzer — trust verdicts + community mentions (NEW in 1.4.0)
+### GitHub readers
 
-One command, one verdict. Paste a repo URL, get back:
+Use `scraperx github` with one of three scopes. A repository report covers
+the repository as a whole. Passing a deep link keeps the requested target
+and adds a warning. Use `--file` to read the file itself.
+
+```bash
+scraperx github psf/requests --no-mentions --no-cache --json
+scraperx github --file 'https://github.com/psf/requests/blob/main/README.md#L1-L5' --json
+scraperx github --org pallets --per-page 20 --max-pages 5 --json
+```
+
+| Scope | What to verify |
+| --- | --- |
+| `repository` | Require `status=ok` and a non-null `trust` before using the score. A real score of 0 is possible. `requested_target` preserves a link's subpath. A blob or tree URL also supplies `requested_ref` and `requested_path`. |
+| `file` | ScraperX resolves the ref to `commit_sha`, reads that revision and checks its path, size and Git `blob_sha`. `url` is a permalink. Each entry in `lines` contains a one-based `number` and `text`. |
+| `organization` | The result contains public repositories in name order, the count and the number of pages read. Require `complete=true` before treating it as a full listing. |
+
+**Files.** Provide a GitHub blob URL for a UTF-8 text file up to 1 MiB.
+Select an inclusive range with `--lines 3-8`, a single line with `--lines 3`
+or use a GitHub line anchor. The flag takes precedence. Out-of-bounds ranges
+fail explicitly. By default the first URL segment following `blob/` or `tree/`
+is the ref. For a branch containing a slash, pass the full name with
+`--ref feature/docs` or encode the slash as `%2F` in the URL. The ref must
+match the link. A repository report keeps this information for context only.
+
+**Organizations.** The default is 100 entries per page and a maximum of 20
+pages. Set `--per-page` (1–100) and `--max-pages` (1–1000) to adjust this.
+A limit, interrupted read or repeated entry can leave a partial result.
+ScraperX retains verified entries and sets `complete=false` with a `reason`.
+Public listings can change between requests.
+
+**Exit codes.** Inspect the JSON status alongside the process exit code.
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `ok` | The requested operation succeeded. Check warnings for optional metadata. |
+| 1 | `not_found` | The requested resource was missing or inaccessible to the caller. |
+| 2 | `invalid` or `invalid_range` | Invalid spec, arguments or line selection. Argument errors can print usage on stderr. |
+| 3 | `unavailable` or `partial` | The source could not be verified or the list is incomplete. Check `reason`, including `rate_limited`. |
+
+The file and organization readers use anonymous public GitHub REST requests.
+They ignore `GITHUB_TOKEN` and skip the social cache, mention searches and
+model calls. See GitHub's [contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content),
+[organization repository API](https://docs.github.com/en/rest/repos/repos#list-organization-repositories)
+and [pagination guide](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api).
+
+#### Repository analysis
+
+A successful report can include the following fields.
 
 - 0–100 overall trust score with a one-line rationale
 - 4 sub-scores: bus factor, momentum, health, README quality
@@ -406,7 +449,10 @@ from scraperx import GithubAnalyzer, analyze_github_repo
 
 # One-shot — heuristic verdict (no LLM, no cache)
 report = analyze_github_repo("yt-dlp/yt-dlp")
-print(f"Trust: {report.trust.overall}/100 — {report.trust.rationale}")
+if report.trust is None:
+    print(report.status, report.reason)
+else:
+    print(f"Trust {report.trust.overall}/100 — {report.trust.rationale}")
 
 # With full wiring: cache + web-search + LLM synthesis
 from scraperx import SocialDB
@@ -424,7 +470,7 @@ for m in report.mentions:
     print(f"[{m.source}] {m.title} — {m.url}")
 ```
 
-#### Authentication (Q1 handoff decision)
+#### Authentication for repository analysis
 
 Unauth by default — 60 requests per hour, enough for personal use. Set `GITHUB_TOKEN` env var to upgrade to 5000/h; the analyzer picks it up automatically. No config file, no prompt.
 
@@ -1105,7 +1151,7 @@ Issues and PRs welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup + t
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current: **1.13.0** (2026-10-28).
+See [CHANGELOG.md](CHANGELOG.md). Current source version **1.14.0**.
 
 ## Security
 

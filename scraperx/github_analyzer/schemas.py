@@ -124,13 +124,21 @@ class GithubReport:
     advisories: list[SecurityAdvisory] = field(default_factory=list)
 
     # Scoring + verdict
-    trust: RepoTrustScore = field(default_factory=RepoTrustScore)
+    trust: RepoTrustScore | None = field(default_factory=RepoTrustScore)
     verdict_markdown: str = ""  # synthesized by synthesis.py
 
     # Provenance
     analyzed_at: float = 0.0  # unix epoch
     scraperx_version: str = ""
     warnings: list[str] = field(default_factory=list)  # graceful-degrade notes
+
+    # Appended for positional compatibility with previous releases.
+    scope: str = "repository"
+    status: str = "ok"
+    reason: str | None = None
+    requested_target: str | None = None
+    requested_ref: str | None = None
+    requested_path: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serializable dict (used by CLI --json and MCP tool)."""

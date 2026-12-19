@@ -77,6 +77,8 @@ def log_verdict(report: GithubReport, feedback: str | None = None) -> bool:
     Returns True on success, False on error (errors are logged but not raised
     — telemetry must never crash the caller).
     """
+    if report.trust is None:
+        return False
     try:
         VERDICTS_DIR.mkdir(parents=True, exist_ok=True)
         event: dict = {
@@ -118,7 +120,8 @@ def prompt_and_log_verdict(report: GithubReport, *, _input_fn=None) -> None:
 
     The prompt is printed to stderr so it doesn't corrupt ``--json`` output.
     """
-    # First log the scoring event unconditionally (feedback=None).
+    if report.trust is None:
+        return
     log_verdict(report)
 
     ask = _input_fn or _safe_input
