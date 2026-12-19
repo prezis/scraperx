@@ -702,7 +702,7 @@ def _maybe_transcribe_silent_video(media_urls: list[str], n_frames: int) -> dict
             return None
         return result.to_dict()
     except SilentVideoNotAvailable:
-        return {"error": "silent-video deps missing — install scraperx[silent-video]"}
+        return {"error": "silent-video deps missing — install prezis-scraperx[silent-video]"}
     except Exception as e:
         return {"error": f"silent_video_ocr failed: {type(e).__name__}: {e}"}
 

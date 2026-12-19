@@ -21,7 +21,7 @@ What did you expect to happen?
 What actually happened? Include full traceback if applicable.
 
 ## Environment
-- scraperx version: (run `pip show scraperx | grep Version`)
+- scraperx version: (run `pip show prezis-scraperx | grep Version`)
 - Python version: (run `python --version`)
 - OS: (Linux / macOS / Windows + version)
 - Optional extras installed: (e.g., `[vision]`, `[whisper]`)

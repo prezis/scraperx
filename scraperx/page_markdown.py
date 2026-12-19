@@ -15,7 +15,7 @@ closed ``<details>``. Markdown from an untrusted page stays untrusted data: neve
     html_to_markdown(html, ...)   you already have HTML (any scraperx leg produced it)
     fetch_markdown(url, ...)      SSRF-guarded fetch (curl_cffi TLS impersonation, or the stealth browser) -> Markdown
 
-Needs ``pip install 'scraperx[markdown]'`` (markdownify). ``html_to_markdown`` leans on Scrapling's ``Convertor``
+Needs ``pip install 'prezis-scraperx[markdown]'`` (markdownify). ``html_to_markdown`` leans on Scrapling's ``Convertor``
 helpers, internal upstream; ``tests/test_scrapling_caps.py`` pins their existence, so a rename fails loudly instead of
 silently skipping the sanitiser.
 """
@@ -74,7 +74,7 @@ def html_to_markdown(
 
         import markdownify  # noqa: F401  (Convertor imports it lazily; fail here with a clear message instead)
     except ImportError as e:
-        raise MarkdownUnavailable(f"{e}. Install with: pip install 'scraperx[markdown]'") from e
+        raise MarkdownUnavailable(f"{e}. Install with: pip install 'prezis-scraperx[markdown]'") from e
     page: Any = Selector(_strip_extra_hidden(html), url=url)
     if main_content_only:
         body = page.css("body").first
@@ -112,6 +112,6 @@ def fetch_markdown(
 
             page = Fetcher.get(url, impersonate=impersonate, timeout=timeout, stealthy_headers=True)
     except ImportError as e:
-        raise ScraplingNotAvailable(f"{e}. Install with: pip install 'scraperx[stealth]'") from e
+        raise ScraplingNotAvailable(f"{e}. Install with: pip install 'prezis-scraperx[stealth]'") from e
     # One sanitiser path for every leg: our extra pass + Scrapling's, not Response.markdown() alone.
     return html_to_markdown(str(page.html_content), css_selector=css_selector, main_content_only=main_content_only, url=url)

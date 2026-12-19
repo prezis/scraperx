@@ -65,7 +65,7 @@ except ImportError:
 class SilentVideoNotAvailable(RuntimeError):
     """Raised when PyAV or pytesseract is not installed.
 
-    Install with: `pip install 'scraperx[silent-video]'` (adds pyav + pytesseract).
+    Install with: `pip install 'prezis-scraperx[silent-video]'` (adds pyav + pytesseract).
     The system `tesseract` binary must also be on PATH.
     """
 
@@ -171,7 +171,7 @@ def transcribe_silent_video(
         if not HAS_OCR: missing.append("pytesseract+Pillow")
         raise SilentVideoNotAvailable(
             f"silent_video_ocr requires {', '.join(missing)} — "
-            f"install with `pip install 'scraperx[silent-video]'`"
+            f"install with `pip install 'prezis-scraperx[silent-video]'`"
         )
 
     # Resolve source

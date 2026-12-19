@@ -366,7 +366,7 @@ class VimeoScraper:
                 result.transcript_method = "whisper_cli"
             else:
                 raise RuntimeError(
-                    f"Vimeo {video_id}: no whisper backend available. Install: pip install scraperx[whisper]"
+                    f"Vimeo {video_id}: no whisper backend available. Install: pip install prezis-scraperx[whisper]"
                 )
 
         return result

@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.14.0] — 2026-12-19 (source)
+## [1.14.0] — 2026-12-19
+
+The distribution name is `prezis-scraperx`. The Python module and command remain `scraperx`.
 
 ### Fixed
 

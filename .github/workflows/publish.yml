@@ -1,13 +1,13 @@
 name: Publish to PyPI
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*"
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   build:
@@ -29,7 +29,13 @@ jobs:
         run: python -m build
 
       - name: Check dist
-        run: twine check dist/*
+        run: |
+          python -m twine check --strict dist/*
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/python" -m pip install --no-index dist/*.whl
+          cd "$RUNNER_TEMP"
+          smoke/bin/python -I -c 'from importlib.metadata import version; import scraperx; assert version("prezis-scraperx") == scraperx.__version__'
+          SCRAPERX_NO_SKILL_HINT=1 smoke/bin/scraperx github --help
 
       - uses: actions/upload-artifact@v7
         with:
@@ -38,13 +44,16 @@ jobs:
 
   publish-pypi:
     needs: build
-    if: ${{ !contains(github.ref, '-rc') }}
+    permissions:
+      id-token: write
+      contents: read
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && !contains(github.ref, '-rc'))
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/scraperx
+      url: https://pypi.org/p/prezis-scraperx
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -54,13 +63,16 @@ jobs:
 
   publish-test-pypi:
     needs: build
-    if: ${{ contains(github.ref, '-rc') }}
+    permissions:
+      id-token: write
+      contents: read
+    if: github.event_name == 'push' && contains(github.ref, '-rc')
     runs-on: ubuntu-latest
     environment:
       name: test-pypi
-      url: https://test.pypi.org/p/scraperx
+      url: https://test.pypi.org/p/prezis-scraperx
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/

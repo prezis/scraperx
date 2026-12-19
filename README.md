@@ -38,10 +38,19 @@ Why no API keys? The official APIs are expensive, rate-limited, and unstable. Sc
 ## Install
 
 ```bash
-pip install git+https://github.com/prezis/scraperx.git
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install prezis-scraperx==1.14.0
+scraperx --help
 ```
 
-Not yet on PyPI — install from GitHub.
+Use Python 3.10 or later. On Windows activate with `.venv\Scripts\Activate.ps1`.
+The distribution is `prezis-scraperx`. The CLI and Python import remain `scraperx`.
+The PyPI name `scraperx` belongs to another project. Use a fresh virtual
+environment to avoid mixing the two packages or an older editable install.
+
+To install directly from GitHub, use
+`python -m pip install "prezis-scraperx @ git+https://github.com/prezis/scraperx.git"`.
 
 Or clone + editable:
 
@@ -55,17 +64,17 @@ pip install -e .
 
 | Extra | Installs | Enables |
 |---|---|---|
-| `[vision]` | `imagehash>=4.3`, `Pillow>=10.0` | Perceptual-hash avatar matching (falls back to SHA256 when absent) |
-| `[video-discovery]` | `beautifulsoup4>=4.12` | More robust HTML parsing for `discover_videos` |
-| `[whisper]` | `faster-whisper>=1.0` | GPU-accelerated transcription (4× faster than openai-whisper on CPU) |
+| `[vision]` | `imagehash>=4.3.2`, `Pillow>=12.2.0` | Perceptual-hash avatar matching (falls back to SHA256 when absent) |
+| `[video-discovery]` | `beautifulsoup4>=4.14.3` | More robust HTML parsing for `discover_videos` |
+| `[whisper]` | `faster-whisper>=1.2.1` | GPU-accelerated transcription (4× faster than openai-whisper on CPU) |
 | `[tv-resolve]` | `tradingview-datafeed==2.1.1` | Optional TradingView exchange lookup and local cache |
-| `[twscrape]` | `twscrape>=0.12` | Optional account-backed twscrape backend |
+| `[twscrape]` | `twscrape>=0.17.0` | Optional account-backed twscrape backend |
 | `[stealth]` | `scrapling[fetchers]>=0.4.12` | Cloudflare-Turnstile / Interstitial / JS-challenge bypass via patchright Chromium + browserforge fingerprints. Adds the `scrapling_stealth` cascade leg **and** persistent sessions (`stealth_profile=`). After install, run `scrapling install` to fetch the patched Chromium binary. Keep this current — a stale browser fingerprint is itself a detection signal. |
 
 Combined install:
 
 ```bash
-pip install "scraperx[vision,video-discovery,whisper] @ git+https://github.com/prezis/scraperx.git"
+pip install "prezis-scraperx[vision,video-discovery,whisper]"
 ```
 
 System tools (optional): `yt-dlp` for audio download on YouTube/Vimeo whisper path; `whisper` CLI as fallback when `faster-whisper` not installed.
@@ -87,7 +96,7 @@ claude plugin install scraperx@scraperx
 ```
 
 The plugin brings the skill only; the commands it routes to come from the package, so install scraperx too
-(`pip install "scraperx[stealth] @ git+https://github.com/prezis/scraperx.git"` then `scrapling install`). When
+(`pip install "prezis-scraperx[stealth]"` then `scrapling install`). When
 Claude Code is on the machine and the skill is missing or older than the installed scraperx, the CLI says so once a
 day on stderr (`SCRAPERX_NO_SKILL_HINT=1` silences it), and `scraperx doctor` reports it. After upgrading scraperx,
 run `scraperx skill install` again (plugin users: `claude plugin update scraperx@scraperx`).
@@ -335,7 +344,7 @@ print(result.full_text)        # timestamped on-screen text
 print(result.has_audio)        # False = confirms silent path was correct
 ```
 
-Requires the `tesseract` system binary (`apt install tesseract-ocr` or `brew install tesseract`) and the `[silent-video]` extra (`pip install 'scraperx[silent-video]'`).
+Requires the `tesseract` system binary (`apt install tesseract-ocr` or `brew install tesseract`) and the `[silent-video]` extra (`pip install 'prezis-scraperx[silent-video]'`).
 
 ### 5. Video discovery — scan any webpage
 
@@ -550,7 +559,7 @@ hosts); pass `allow_private=True` for tests.
 
 `scrapling_stealth` is opt-in (heavy patchright Chromium dep). When the dep is
 missing, the leg surfaces `ScraplingNotAvailable` and the cascade records it as
-a failure rather than crashing — install with `pip install 'scraperx[stealth]'`
+a failure rather than crashing — install with `pip install 'prezis-scraperx[stealth]'`
 followed by `scrapling install`.
 
 ### Find a market across brokers and platforms
@@ -1089,11 +1098,11 @@ Optional libraries:
   ✓ PIL
   ✓ faster_whisper (1.2.1)
   ✓ bs4
-  ✗ imagehash        — pip install scraperx[vision]      # perceptual avatar hashing
+  ✗ imagehash        — pip install prezis-scraperx[vision]      # perceptual avatar hashing
 
 Summary:
   ✓ Fast transcription ready (faster-whisper + GPU)
-  ! Avatar matching falls back to SHA256 — install: pip install scraperx[vision]
+  ! Avatar matching falls back to SHA256 — install: pip install prezis-scraperx[vision]
   ...
 ```
 
@@ -1134,10 +1143,10 @@ Opt-in live smoke tests: `SCRAPERX_LIVE=1`.
 **Required:** Python 3.10+. Stdlib only — no pip installs for core tweet/profile/thread/search scraping.
 
 **Optional (install via extras):**
-- `faster-whisper>=1.0` (`[whisper]`) — GPU-accelerated transcription
+- `faster-whisper>=1.2.1` (`[whisper]`) — GPU-accelerated transcription
 - `imagehash>=4.3` + `Pillow>=10.0` (`[vision]`) — perceptual avatar matching
-- `beautifulsoup4>=4.12` (`[video-discovery]`) — more robust video discovery
-- `twscrape>=0.12` (`[twscrape]`) — optional account-backed X scraping
+- `beautifulsoup4>=4.14.3` (`[video-discovery]`) — more robust video discovery
+- `twscrape>=0.17.0` (`[twscrape]`) — optional account-backed X scraping
 
 **Optional system tools:**
 - `yt-dlp` — audio download for Vimeo/YouTube whisper path, tweet video fetch
@@ -1481,5 +1490,5 @@ page.css(".price", auto_save=True)           # learn once ...
 page.css(".price", adaptive=True)            # ... relocate after the markup changes
 ```
 
-Install: `pip install 'scraperx[crawl]'` (spiders), `'scraperx[markdown]'`, `'scraperx[stealth]'` (browser) and `scrapling install`
+Install: `pip install 'prezis-scraperx[crawl]'` (spiders), `'prezis-scraperx[markdown]'`, `'prezis-scraperx[stealth]'` (browser) and `scrapling install`
 for the Chromium. After any Scrapling upgrade: `pytest` and `python tests/live/scrapling_live_probe.py`.

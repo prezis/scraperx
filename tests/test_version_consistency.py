@@ -121,3 +121,14 @@ def test_changelog_versions_are_ordered_newest_first():
     assert parsed == sorted(parsed, reverse=True), (
         f"CHANGELOG release headings are not newest-first: {versions}"
     )
+
+
+def test_distribution_name_and_import_are_distinct():
+    text = _PYPROJECT.read_text(encoding="utf-8")
+    assert 'name = "prezis-scraperx"' in text
+    assert 'scraperx = "scraperx.__main__:main"' in text
+    assert scraperx.__name__ == "scraperx"
+    for file in (_ROOT / "README.md", _ROOT / "scraperx/skills/scraperx/SKILL.md"):
+        instructions = file.read_text(encoding="utf-8")
+        assert f"prezis-scraperx=={scraperx.__version__}" in instructions
+        assert not re.search(r"""pip install\s+["']?scraperx(?:\[|[=\s])""", instructions)

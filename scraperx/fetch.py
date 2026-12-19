@@ -13,7 +13,7 @@ Modes (ordered by speed/quality tradeoff):
     4. scrapling_stealth: patchright Chromium + browserforge fingerprints + Turnstile
                           auto-solver. Last-resort leg for sites that 403 even plain
                           Playwright (Arkham Intel, some Cloudflare-walled DEX UIs).
-                          Opt-in dep (``scraperx[stealth]``); raises ScraplingNotAvailable
+                          Opt-in dep (``prezis-scraperx[stealth]``); raises ScraplingNotAvailable
                           if missing — cascade records the error and the call returns
                           empty content rather than crashing.
 

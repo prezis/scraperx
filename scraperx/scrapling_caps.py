@@ -46,7 +46,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     # ---- fetching ----------------------------------------------------------------------------------------
     Capability("stealth-browser", "fetch", "StealthyFetcher: patchright Chromium + browserforge fingerprints, one-shot fetch",
                WIRED, "scraperx.scrapling_stealth:fetch_stealth", "scrapling.fetchers:StealthyFetcher",
-               "Last leg of smart_fetch's cascade. Needs `pip install 'scraperx[stealth]'` and a Chromium (`scrapling install`)."),
+               "Last leg of smart_fetch's cascade. Needs `pip install 'prezis-scraperx[stealth]'` and a Chromium (`scrapling install`)."),
     Capability("browser-sessions", "fetch", "StealthySession / AsyncStealthySession: one warm browser, many URLs, persistent profile",
                WIRED, "scraperx.scrapling_stealth:stealth_session", "scrapling.fetchers:StealthySession",
                "stealth_session()/fetch_stealth_session(): profile dir keeps Cloudflare clearance across runs."),

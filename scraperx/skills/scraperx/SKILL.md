@@ -19,9 +19,11 @@ scraperx itself is missing (`command not found`, `ModuleNotFoundError: scraperx`
 install lines and the exact command you were going to run (do not install packages yourself unless the user asks):
 
 ```bash
-pip install "scraperx[stealth] @ git+https://github.com/prezis/scraperx.git"
+python -m pip install "prezis-scraperx[stealth]==1.14.0"
 scrapling install          # the patched Chromium for walled sites and Reddit mirrors
 ```
+
+Use a clean Python 3.10+ environment. The base install is `python -m pip install prezis-scraperx==1.14.0`. The distribution named `scraperx` on PyPI belongs to a different project. Keep the CLI and import name `scraperx`.
 
 `scraperx doctor` is for a broken install, not a first step. Pump commands already emit JSON. For other readers, check `--help` for `--json` support.
 
@@ -121,7 +123,7 @@ Python API, same routes: `scraperx.search_tweets`, `scraperx.x_timeline.get_user
 2. Nitter instances come and go. Pick healthy ones from https://status.d420.de/ and set
    `SCRAPERX_NITTER_INSTANCES=https://a,https://b`; no code change needed.
 3. FxTwitter v2 answers intermittently; scraperx retries 5 times and falls back to Nitter for timelines.
-4. Reddit's live tiers need the stealth browser (`scraperx[stealth]` + `scrapling install`) on hosts Reddit blocks.
+4. Reddit's live tiers need the stealth browser (`prezis-scraperx[stealth]` + `scrapling install`) on hosts Reddit blocks.
    Some agent sandboxes refuse browser runs on bot-checked sites; then ask the user to run the command.
 5. Do not route around a refusal by logging in, borrowing cookies or buying accounts.
 

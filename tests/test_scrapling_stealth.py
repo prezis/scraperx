@@ -160,7 +160,7 @@ def test_fetch_stealth_raises_when_scrapling_missing(monkeypatch):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr("builtins.__import__", _block)
-    with pytest.raises(ScraplingNotAvailable, match=r"pip install 'scraperx\[stealth\]'"):
+    with pytest.raises(ScraplingNotAvailable, match=r"pip install 'prezis-scraperx\[stealth\]'"):
         fetch_stealth("https://example.com")
 
 

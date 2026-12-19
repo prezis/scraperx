@@ -16,7 +16,7 @@ safe to point at the open web from a machine that has secrets on it:
     >>> out.items[0]["title"], out.stats["requests_count"], out.refused
 
 Field spec: ``{"name": "<css>"}`` -> first match (str or None); a name ending in ``[]`` -> list of all matches.
-``markdown=True`` adds ``item["markdown"]`` (needs ``scraperx[markdown]``). ``stealth=True`` routes requests through a
+``markdown=True`` adds ``item["markdown"]`` (needs ``prezis-scraperx[markdown]``). ``stealth=True`` routes requests through a
 StealthySession (patched Chromium, Cloudflare solver) instead of curl_cffi HTTP. ``spider_cls=`` accepts any Scrapling
 Spider/CrawlSpider/SitemapSpider/ContentSpider subclass: the guard-rail attributes are applied, ``parse`` is yours.
 """
@@ -60,7 +60,7 @@ def _scrapling_spiders() -> Any:
         return sp
     except ImportError as e:
         raise ScraplingNotAvailable(
-            f"scrapling spiders not available ({e}). Install with: pip install 'scraperx[stealth]'"
+            f"scrapling spiders not available ({e}). Install with: pip install 'prezis-scraperx[stealth]'"
         ) from e
 
 
@@ -134,7 +134,7 @@ def crawl(
     sp = _scrapling_spiders()
     if not hasattr(sp.Spider, "autothrottle_enabled") or not hasattr(sp.Spider, "robots_txt_obey"):
         # Silently ignoring autothrottle/robots would make a "polite" crawl impolite. Refuse instead.
-        raise ScraplingNotAvailable("crawl() needs a Scrapling Spider with AutoThrottle + robots.txt support (0.4.12 and 0.5 have it): pip install -U 'scraperx[crawl]'")
+        raise ScraplingNotAvailable("crawl() needs a Scrapling Spider with AutoThrottle + robots.txt support (0.4.12 and 0.5 have it): pip install -U 'prezis-scraperx[crawl]'")
     urls = [start_urls] if isinstance(start_urls, str) else list(start_urls)
 
     refused: list[str] = []

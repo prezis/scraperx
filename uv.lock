@@ -2293,7 +2293,7 @@ wheels = [
 ]
 
 [[package]]
-name = "scraperx"
+name = "prezis-scraperx"
 version = "1.14.0"
 source = { editable = "." }
 

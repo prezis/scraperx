@@ -1,7 +1,7 @@
 """github.com/trending scraper — HTML-only (no API).
 
 GitHub Trending has no public API. Parse the HTML. Prefer BeautifulSoup
-(if `pip install scraperx[video-discovery]` provides it), fall back to
+(if `pip install prezis-scraperx[video-discovery]` provides it), fall back to
 regex — same pattern as scraperx.video_discovery.
 
 Returns: `list[TrendingRepo]` — stable shape across bs4/regex paths.
